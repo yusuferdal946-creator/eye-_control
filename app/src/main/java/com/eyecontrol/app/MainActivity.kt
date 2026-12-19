@@ -176,7 +176,7 @@ class MainActivity : AppCompatActivity() {
         placeTarget()
         calibrationButton.text = "Bu noktayı kaydet (1/12)"
         calibrationButton.setOnClickListener { captureCalibrationPoint() }
-        status.text = "Sarı hedefe yaklaşık 1 saniye bak, sonra 'Bu noktayı kaydet' düğmesine bas."
+        status.text = "Sarı hedefe yaklaşık 1 saniye bak, sonra kaydet. Model ilk 9 noktada oturmazsa ek noktalara devam eder."
     }
 
     private fun placeTarget() {
