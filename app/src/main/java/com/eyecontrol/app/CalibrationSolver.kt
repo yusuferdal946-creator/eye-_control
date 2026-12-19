@@ -26,7 +26,8 @@ data class CalibrationCoefficients(val x: DoubleArray, val y: DoubleArray) {
 
 object CalibrationSolver {
     private const val RIDGE = 1e-3
-    private const val MAX_RMS_ERROR = 0.20
+    private const val MAX_QUADRATIC_RMS_ERROR = 0.20
+    private const val MAX_AFFINE_RMS_ERROR = 0.30
 
     fun fit(samples: List<CalibrationSample>): CalibrationCoefficients? {
         if (samples.size < 9) return null
@@ -40,20 +41,33 @@ object CalibrationSolver {
         val rangeY = samples.maxOf { it.gazeY } - samples.minOf { it.gazeY }
         if (rangeX < 0.025f || rangeY < 0.025f) return null
 
-        val matrix = Array(6) { DoubleArray(6) }
-        val bx = DoubleArray(6)
-        val by = DoubleArray(6)
+        // Prefer the six-feature quadratic mapping, but do not strand the user
+        // on point 9 when noisy camera samples make that model unstable.
+        return fitWithFeatureCount(samples, 6, MAX_QUADRATIC_RMS_ERROR)
+            ?: fitWithFeatureCount(samples, 3, MAX_AFFINE_RMS_ERROR)
+    }
+
+    private fun fitWithFeatureCount(
+        samples: List<CalibrationSample>,
+        featureCount: Int,
+        maxRmsError: Double
+    ): CalibrationCoefficients? {
+        val matrix = Array(featureCount) { DoubleArray(featureCount) }
+        val bx = DoubleArray(featureCount)
+        val by = DoubleArray(featureCount)
         for (sample in samples) {
             val f = CalibrationCoefficients.features(sample.gazeX.toDouble(), sample.gazeY.toDouble())
-            for (r in 0 until 6) {
+            for (r in 0 until featureCount) {
                 bx[r] += f[r] * sample.targetX
                 by[r] += f[r] * sample.targetY
-                for (c in 0 until 6) matrix[r][c] += f[r] * f[c]
+                for (c in 0 until featureCount) matrix[r][c] += f[r] * f[c]
             }
         }
-        for (i in 0 until 6) matrix[i][i] += RIDGE
-        val x = solve(matrix, bx) ?: return null
-        val y = solve(matrix, by) ?: return null
+        for (i in 0 until featureCount) matrix[i][i] += RIDGE
+        val shortX = solve(matrix, bx) ?: return null
+        val shortY = solve(matrix, by) ?: return null
+        val x = DoubleArray(6) { if (it < featureCount) shortX[it] else 0.0 }
+        val y = DoubleArray(6) { if (it < featureCount) shortY[it] else 0.0 }
         val model = CalibrationCoefficients(x, y)
         val squaredError = samples.sumOf { sample ->
             val predicted = model.map(sample.gazeX, sample.gazeY)
@@ -62,7 +76,7 @@ object CalibrationSolver {
             (dx * dx + dy * dy).toDouble()
         }
         val rms = sqrt(squaredError / samples.size)
-        if (!rms.isFinite() || rms > MAX_RMS_ERROR) return null
+        if (!rms.isFinite() || rms > maxRmsError) return null
         return model
     }
 
