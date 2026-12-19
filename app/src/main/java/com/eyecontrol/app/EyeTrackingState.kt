@@ -47,7 +47,7 @@ object EyeTrackingState {
     private var smoothedY = 0.5f
 
     private const val PREFS = "eye_control_private"
-    private const val CALIBRATION_VERSION = 3
+    private const val CALIBRATION_VERSION = 4
     private const val MAX_RECENT = 45
     private const val STABILITY_WINDOW = 30
     private const val MIN_STABILITY_SAMPLES = 18
