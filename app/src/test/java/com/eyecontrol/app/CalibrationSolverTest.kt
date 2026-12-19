@@ -44,6 +44,22 @@ class CalibrationSolverTest {
         assertNull(CalibrationSolver.fit(samples))
     }
 
+    @Test fun oneNoisyCalibrationCaptureDoesNotInvalidateTheWholeGrid() {
+        val coords = listOf(0.12f, 0.50f, 0.88f)
+        val samples = buildList {
+            for (y in coords) for (x in coords) {
+                add(CalibrationSample(x, y, x, y))
+            }
+        }.toMutableList()
+        // Simulate one brief iris-landmark jump while capturing a corner.
+        samples[0] = samples[0].copy(gazeX = 0.30f, gazeY = 0.28f)
+        val model = CalibrationSolver.fit(samples)
+        assert(model != null)
+        val center = model!!.map(0.50f, 0.50f)
+        assertEquals(0.50f, center.first, 0.12f)
+        assertEquals(0.50f, center.second, 0.12f)
+    }
+
     @Test fun normalizedQuadraticFeaturesMapCurvedCalibration() {
         val coords = listOf(0.12f, 0.50f, 0.88f)
         val samples = buildList {
