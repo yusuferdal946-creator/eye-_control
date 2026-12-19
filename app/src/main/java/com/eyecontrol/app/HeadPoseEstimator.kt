@@ -23,31 +23,49 @@ object HeadPoseEstimator {
     ): FacePose? {
         val points = listOf(nose, forehead, chin, leftEye, rightEye, leftMouth, rightMouth)
         if (points.any { !it.x.isFinite() || !it.y.isFinite() || !it.z.isFinite() }) return null
-        val eyeDx = rightEye.x - leftEye.x
-        val eyeDy = rightEye.y - leftEye.y
-        val eyeDistance = sqrt(eyeDx * eyeDx + eyeDy * eyeDy)
-        if (eyeDistance < 1e-4f) return null
-        val axisX = eyeDx / eyeDistance
-        val axisY = eyeDy / eyeDistance
-        val faceHeight = abs((chin.x - forehead.x) * -axisY + (chin.y - forehead.y) * axisX)
-        if (faceHeight < 1e-4f) return null
+        fun subtract(a: GazePoint3D, b: GazePoint3D) =
+            GazePoint3D(a.x - b.x, a.y - b.y, a.z - b.z)
+        fun dot(a: GazePoint3D, b: GazePoint3D) = a.x * b.x + a.y * b.y + a.z * b.z
+        fun scale(a: GazePoint3D, amount: Float) =
+            GazePoint3D(a.x * amount, a.y * amount, a.z * amount)
+        fun cross(a: GazePoint3D, b: GazePoint3D) = GazePoint3D(
+            a.y * b.z - a.z * b.y,
+            a.z * b.x - a.x * b.z,
+            a.x * b.y - a.y * b.x
+        )
+        fun unit(a: GazePoint3D): GazePoint3D? {
+            val length = sqrt(dot(a, a))
+            return if (length > 1e-5f && length.isFinite()) scale(a, 1f / length) else null
+        }
 
-        val eyeMidX = (leftEye.x + rightEye.x) * 0.5f
-        val eyeMidY = (leftEye.y + rightEye.y) * 0.5f
-        val mouthMidX = (leftMouth.x + rightMouth.x) * 0.5f
-        // Project facial landmarks onto the eye-line coordinate system so
-        // ordinary head roll does not masquerade as yaw or pitch.
-        val noseAlongEyeLine = (nose.x - eyeMidX) * axisX + (nose.y - eyeMidY) * axisY
-        val mouthAlongEyeLine = (mouthMidX - eyeMidX) * axisX +
-            (((leftMouth.y + rightMouth.y) * 0.5f) - eyeMidY) * axisY
-        val yaw2d = (noseAlongEyeLine * 0.75f + mouthAlongEyeLine * 0.25f) / eyeDistance
-        // MediaPipe's relative landmark depth provides a second, independent
-        // yaw cue when one side of the face moves closer to the camera.
-        val depthYaw = (rightEye.z - leftEye.z) / eyeDistance
-        val yaw = yaw2d * 0.72f + depthYaw * 0.28f
-        val pitch = ((nose.x - eyeMidX) * -axisY + (nose.y - eyeMidY) * axisX) / faceHeight
-        val roll = atan2(eyeDy, eyeDx)
-        if (!yaw.isFinite() || !pitch.isFinite() || !roll.isFinite() || !mouthMidX.isFinite()) return null
+        val eyeVector = subtract(rightEye, leftEye)
+        val eyeDistance = sqrt(dot(eyeVector, eyeVector))
+        val horizontalAxis = unit(eyeVector) ?: return null
+        val rawVertical = subtract(chin, forehead)
+        val verticalOrthogonal = subtract(rawVertical, scale(horizontalAxis, dot(rawVertical, horizontalAxis)))
+        val verticalAxis = unit(verticalOrthogonal) ?: return null
+        val faceNormal = unit(cross(horizontalAxis, verticalAxis)) ?: return null
+        val faceHeight = sqrt(dot(verticalOrthogonal, verticalOrthogonal))
+        if (eyeDistance < 1e-4f || faceHeight < 1e-4f) return null
+
+        val eyeMid = scale(GazePoint3D(
+            leftEye.x + rightEye.x, leftEye.y + rightEye.y, leftEye.z + rightEye.z
+        ), 0.5f)
+        val mouthMid = scale(GazePoint3D(
+            leftMouth.x + rightMouth.x, leftMouth.y + rightMouth.y, leftMouth.z + rightMouth.z
+        ), 0.5f)
+        val noseVector = subtract(nose, eyeMid)
+        val mouthVector = subtract(mouthMid, eyeMid)
+
+        // Build an orthonormal 3D face coordinate frame. Yaw is nose/mouth
+        // displacement along the face normal; pitch is displacement along the
+        // forehead-to-chin axis. This uses MediaPipe relative depth rather
+        // than treating a 2D nose shift as the whole head rotation.
+        val yaw = (dot(noseVector, faceNormal) * 0.82f +
+            dot(mouthVector, faceNormal) * 0.18f) / eyeDistance
+        val pitch = dot(noseVector, verticalAxis) / faceHeight
+        val roll = atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x)
+        if (!yaw.isFinite() || !pitch.isFinite() || !roll.isFinite()) return null
         return FacePose(yaw, pitch, roll)
     }
 }
