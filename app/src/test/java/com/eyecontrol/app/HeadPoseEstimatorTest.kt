@@ -50,6 +50,34 @@ class HeadPoseEstimatorTest {
         assertEquals(1f, tracker.confidence(FacePose(first.yaw + 0.4f, first.pitch, first.roll)), 0.001f)
     }
 
+    @Test fun threeDimensionalNoseDepthContributesToYaw() {
+        val base = neutralPose()!!
+        val turned = HeadPoseEstimator.estimate(
+            nose = GazePoint3D(0.5f, 0.48f, 0.12f),
+            forehead = point(0.5f, 0.1f),
+            chin = point(0.5f, 0.9f),
+            leftEye = point(0.3f, 0.35f),
+            rightEye = point(0.7f, 0.35f),
+            leftMouth = point(0.38f, 0.68f),
+            rightMouth = point(0.62f, 0.68f)
+        )!!
+        assertEquals(0f, base.yaw, 0.001f)
+        assert(turned.yaw > 0.1f)
+    }
+
+    @Test fun commonCameraTranslationDoesNotChangeHeadPose() {
+        val base = neutralPose()!!
+        fun shifted(p: GazePoint3D) = GazePoint3D(p.x + 0.2f, p.y - 0.1f, p.z + 0.3f)
+        val moved = HeadPoseEstimator.estimate(
+            shifted(point(0.5f, 0.48f)), shifted(point(0.5f, 0.1f)),
+            shifted(point(0.5f, 0.9f)), shifted(point(0.3f, 0.35f)),
+            shifted(point(0.7f, 0.35f)), shifted(point(0.38f, 0.68f)),
+            shifted(point(0.62f, 0.68f))
+        )!!
+        assertEquals(base.yaw, moved.yaw, 0.001f)
+        assertEquals(base.pitch, moved.pitch, 0.001f)
+    }
+
     @Test fun yawAndPitchRemainStableWhenTheFaceRolls() {
         fun rotate(p: GazePoint3D, angle: Float): GazePoint3D {
             val c = kotlin.math.cos(angle)
