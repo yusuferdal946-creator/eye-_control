@@ -1,7 +1,8 @@
 package com.eyecontrol.app
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class OneEuroGazeFilterTest {
@@ -9,18 +10,17 @@ class OneEuroGazeFilterTest {
         val filter = OneEuroGazeFilter()
         assertEquals(0.5f, filter.filter(0.5f, 1000L, 1f, 0.28f)!!, 0.0001f)
         val next = filter.filter(0.8f, 1033L, 1f, 0.28f)!!
-        assertNotNull(next)
-        assert(next > 0.5f && next < 0.8f)
+        assertTrue(next > 0.5f && next < 0.8f)
     }
 
     @Test fun fasterMovementGetsMoreResponsive() {
-        val slow = OneEuroGazeFilter()
-        val fast = OneEuroGazeFilter()
-        slow.filter(0.5f, 1000L, 1f, 0.28f)
-        fast.filter(0.5f, 1000L, 1f, 0.28f)
-        val slowResult = slow.filter(0.8f, 1033L, 1f, 0.28f)!!
-        val fastResult = fast.filter(0.8f, 1033L, 1f, 0.28f)!!
-        assertEquals(slowResult, fastResult, 0.0001f)
+        val lessResponsive = OneEuroGazeFilter()
+        val moreResponsive = OneEuroGazeFilter()
+        lessResponsive.filter(0.5f, 1000L, 1f, 0.1f)
+        moreResponsive.filter(0.5f, 1000L, 1f, 0.9f)
+        val slowResult = lessResponsive.filter(0.8f, 1033L, 1f, 0.1f)!!
+        val fastResult = moreResponsive.filter(0.8f, 1033L, 1f, 0.9f)!!
+        assertTrue(fastResult > slowResult)
     }
 
     @Test fun lowConfidenceIsSmoothedMoreStrongly() {
@@ -42,6 +42,6 @@ class OneEuroGazeFilterTest {
 
     @Test fun invalidValuesAreRejected() {
         val filter = OneEuroGazeFilter()
-        assertEquals(null, filter.filter(Float.NaN, 1000L, 1f, 0.28f))
+        assertNull(filter.filter(Float.NaN, 1000L, 1f, 0.28f))
     }
 }
