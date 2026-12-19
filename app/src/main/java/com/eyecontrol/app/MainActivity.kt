@@ -174,7 +174,7 @@ class MainActivity : AppCompatActivity() {
         calibrating = true
         target.visibility = View.VISIBLE
         placeTarget()
-        calibrationButton.text = "Bu noktayı kaydet (1/9)"
+        calibrationButton.text = "Bu noktayı kaydet (1/12)"
         calibrationButton.setOnClickListener { captureCalibrationPoint() }
         status.text = "Sarı hedefe yaklaşık 1 saniye bak, sonra 'Bu noktayı kaydet' düğmesine bas."
     }
@@ -221,12 +221,12 @@ class MainActivity : AppCompatActivity() {
             status.text = if (EyeTrackingState.calibrated) {
                 tracking = true
                 trackingButton.text = "Takibi durdur"
-                "9 noktalı kalibrasyon kaydedildi. Göz takibi açık; başka uygulamaya geçebilirsin."
+                "12 noktalı kalibrasyon kaydedildi. Göz takibi açık; başka uygulamaya geçebilirsin."
             } else {
                 "Kalibrasyon modeli oluşturulamadı. Kalibrasyonu yeniden dene."
             }
         } else {
-            calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/9)"
+            calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/12)"
             status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/${targets.size} hedefine bak."
             placeTarget()
         }
