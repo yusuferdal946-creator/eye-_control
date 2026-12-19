@@ -26,14 +26,15 @@ object HeadPoseEstimator {
         val eyeDx = rightEye.x - leftEye.x
         val eyeDy = rightEye.y - leftEye.y
         val eyeDistance = sqrt(eyeDx * eyeDx + eyeDy * eyeDy)
-        val faceHeight = abs(chin.y - forehead.y)
-        if (eyeDistance < 1e-4f || faceHeight < 1e-4f) return null
+        if (eyeDistance < 1e-4f) return null
+        val axisX = eyeDx / eyeDistance
+        val axisY = eyeDy / eyeDistance
+        val faceHeight = abs((chin.x - forehead.x) * -axisY + (chin.y - forehead.y) * axisX)
+        if (faceHeight < 1e-4f) return null
 
         val eyeMidX = (leftEye.x + rightEye.x) * 0.5f
         val eyeMidY = (leftEye.y + rightEye.y) * 0.5f
         val mouthMidX = (leftMouth.x + rightMouth.x) * 0.5f
-        val axisX = eyeDx / eyeDistance
-        val axisY = eyeDy / eyeDistance
         // Project facial landmarks onto the eye-line coordinate system so
         // ordinary head roll does not masquerade as yaw or pitch.
         val noseAlongEyeLine = (nose.x - eyeMidX) * axisX + (nose.y - eyeMidY) * axisY
