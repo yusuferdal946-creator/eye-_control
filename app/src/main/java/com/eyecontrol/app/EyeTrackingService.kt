@@ -1,0 +1,216 @@
+package com.eyecontrol.app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import android.os.Build
+import android.os.IBinder
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleService
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import java.util.concurrent.Executors
+
+class EyeTrackingService : LifecycleService() {
+    private val executor = Executors.newSingleThreadExecutor()
+    private var landmarker: FaceLandmarker? = null
+    private var overlay: GazeOverlay? = null
+    private var cameraProvider: ProcessCameraProvider? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        val notification = buildNotification()
+        if (Build.VERSION.SDK_INT >= 29) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+        } else startForeground(NOTIFICATION_ID, notification)
+        if (android.provider.Settings.canDrawOverlays(this)) {
+            overlay = GazeOverlay(this)
+            activeOverlay = overlay
+        }
+        startFaceTracking()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        super.onStartCommand(intent, flags, startId)
+        return START_NOT_STICKY
+    }
+
+    private fun startFaceTracking() {
+        try {
+            val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+                .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumFaces(1)
+                .build()
+            landmarker = FaceLandmarker.createFromOptions(this, options)
+        } catch (e: Exception) {
+            EyeTrackingState.lastError = "Yüz modeli yüklenemedi: ${e.message ?: "bilinmeyen hata"}"
+            stopSelf()
+            return
+        }
+
+        val future = ProcessCameraProvider.getInstance(this)
+        future.addListener({
+            try {
+                val provider = future.get()
+                cameraProvider = provider
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                    .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                    .build()
+                analysis.setAnalyzer(executor) { image ->
+                    try {
+                        processFrame(image)
+                    } catch (e: Exception) {
+                        EyeTrackingState.lastError = "Görüntü işlenemedi: ${e.message ?: "bilinmeyen hata"}"
+                    } finally {
+                        image.close()
+                    }
+                }
+                provider.unbindAll()
+                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+            } catch (e: Exception) {
+                EyeTrackingState.lastError = "Ön kamera açılamadı: ${e.message ?: "bilinmeyen hata"}"
+                stopSelf()
+            }
+        }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun processFrame(image: ImageProxy) {
+        val bitmap = rgbaToBitmap(image)
+        val rotated = if (image.imageInfo.rotationDegrees != 0) {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
+                Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }, true)
+        } else bitmap
+        try {
+            val result = landmarker?.detectForVideo(
+                BitmapImageBuilder(rotated).build(),
+                image.imageInfo.timestamp / 1_000_000
+            )
+            val points = result?.faceLandmarks()?.firstOrNull()
+            if (points != null && points.size >= 478) {
+                val left = eyeRatio(points, 468, 33, 133, 159, 145)
+                val right = eyeRatio(points, 473, 362, 263, 386, 374)
+                EyeTrackingState.update((left.first + right.first) / 2f, (left.second + right.second) / 2f)
+                if (EyeTrackingState.calibrated) {
+                    overlay?.show()
+                    overlay?.update(EyeTrackingState.screenPoint)
+                } else overlay?.hide()
+            } else {
+                EyeTrackingState.faceDetected = false
+                overlay?.hide()
+            }
+        } finally {
+            if (rotated !== bitmap) rotated.recycle()
+            bitmap.recycle()
+        }
+    }
+
+    private fun rgbaToBitmap(image: ImageProxy): Bitmap {
+        val plane = image.planes[0]
+        val buffer = plane.buffer.duplicate()
+        val pixelStride = plane.pixelStride
+        val rowStride = plane.rowStride
+        val width = image.width
+        val height = image.height
+        val bytes = ByteArray(buffer.remaining())
+        buffer.get(bytes)
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            val rowStart = y * rowStride
+            for (x in 0 until width) {
+                val index = rowStart + x * pixelStride
+                if (index + 3 < bytes.size) {
+                    val r = bytes[index].toInt() and 0xFF
+                    val g = bytes[index + 1].toInt() and 0xFF
+                    val b = bytes[index + 2].toInt() and 0xFF
+                    val a = bytes[index + 3].toInt() and 0xFF
+                    pixels[y * width + x] = (a shl 24) or (r shl 16) or (g shl 8) or b
+                }
+            }
+        }
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+            setPixels(pixels, 0, width, 0, 0, width, height)
+        }
+    }
+
+    private fun eyeRatio(
+        points: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>,
+        iris: Int, outer: Int, inner: Int, upper: Int, lower: Int
+    ): Pair<Float, Float> {
+        val p = points[iris]
+        val a = points[outer]
+        val b = points[inner]
+        val u = points[upper]
+        val l = points[lower]
+        val minX = minOf(a.x(), b.x())
+        val maxX = maxOf(a.x(), b.x())
+        val minY = minOf(u.y(), l.y())
+        val maxY = maxOf(u.y(), l.y())
+        val x = ((p.x() - minX) / (maxX - minX).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+        val y = ((p.y() - minY) / (maxY - minY).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+        return x to y
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = NotificationChannel(CHANNEL_ID, "EYE CONTROL göz takibi", NotificationManager.IMPORTANCE_LOW)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val stopPending = PendingIntent.getService(this, 1,
+            Intent(this, EyeTrackingService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val openPending = PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("EYE CONTROL açık")
+            .setContentText("Ön kamera göz takibi yapıyor. Durdurmak için bildirimi kullan.")
+            .setContentIntent(openPending)
+            .setOngoing(true)
+            .addAction(android.R.drawable.ic_media_pause, "Takibi durdur", stopPending)
+            .build()
+    }
+
+    override fun onDestroy() {
+        overlay?.hide()
+        try { cameraProvider?.unbindAll() } catch (_: Exception) { }
+        landmarker?.close()
+        executor.shutdown()
+        activeOverlay = null
+        EyeTrackingServiceRunning.isRunning = false
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_STOP = "com.eyecontrol.app.STOP_TRACKING"
+        private const val CHANNEL_ID = "eye_tracking"
+        private const val NOTIFICATION_ID = 7401
+        @Volatile private var activeOverlay: GazeOverlay? = null
+        fun refreshCursor(context: android.content.Context) { activeOverlay?.refreshAppearance() }
+    }
+}
+
+object EyeTrackingServiceRunning {
+    @Volatile var isRunning = false
+}
