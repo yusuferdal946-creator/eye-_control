@@ -4,11 +4,19 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.PixelFormat
 import android.graphics.PointF
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.ImageView
 
+/**
+ * All Android View and WindowManager operations are serialized onto the main
+ * thread. CameraX delivers frames on a worker thread, which must never create
+ * or mutate the cursor view directly.
+ */
 class GazeOverlay(private val context: Context) {
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val cursor = ImageView(context).apply {
         scaleType = ImageView.ScaleType.FIT_CENTER
@@ -24,19 +32,38 @@ class GazeOverlay(private val context: Context) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
         PixelFormat.TRANSLUCENT
     ).apply { gravity = Gravity.TOP or Gravity.START }
-    private var added = false
+    @Volatile private var added = false
 
-    init { refreshAppearance() }
+    init {
+        check(Looper.myLooper() == Looper.getMainLooper()) {
+            "GazeOverlay must be constructed on the main thread"
+        }
+        refreshAppearance()
+    }
 
     fun refreshAppearance() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { refreshAppearance() }
+            return
+        }
         val size = dp(CursorConfig.size(context))
         params.width = size
         params.height = size
         cursor.imageTintList = ColorStateList.valueOf(CursorConfig.color(context))
-        if (added) try { windowManager.updateViewLayout(cursor, params) } catch (_: Exception) { }
+        if (added) {
+            try {
+                windowManager.updateViewLayout(cursor, params)
+            } catch (e: Exception) {
+                EyeTrackingState.lastError = "İmleç görünümü güncellenemedi: ${e.message ?: "WindowManager hatası"}"
+            }
+        }
     }
 
     fun show() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { show() }
+            return
+        }
         if (added) return
         refreshAppearance()
         try {
@@ -49,18 +76,38 @@ class GazeOverlay(private val context: Context) {
     }
 
     fun update(point: PointF) {
+        val safePoint = PointF(point.x, point.y)
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { update(safePoint) }
+            return
+        }
         if (!added) return
         val metrics = context.resources.displayMetrics
         val size = params.width
-        params.x = (point.x * metrics.widthPixels - size / 2).toInt().coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
-        params.y = (point.y * metrics.heightPixels - size / 2).toInt().coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
-        try { windowManager.updateViewLayout(cursor, params) } catch (_: Exception) { }
+        params.x = (safePoint.x * metrics.widthPixels - size / 2).toInt()
+            .coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
+        params.y = (safePoint.y * metrics.heightPixels - size / 2).toInt()
+            .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
+        try {
+            windowManager.updateViewLayout(cursor, params)
+        } catch (e: Exception) {
+            EyeTrackingState.lastError = "İmleç konumu güncellenemedi: ${e.message ?: "WindowManager hatası"}"
+        }
     }
 
     fun hide() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post { hide() }
+            return
+        }
         if (!added) return
-        try { windowManager.removeView(cursor) } catch (_: Exception) { }
-        added = false
+        try {
+            windowManager.removeView(cursor)
+        } catch (e: Exception) {
+            EyeTrackingState.lastError = "İmleç kaldırılamadı: ${e.message ?: "WindowManager hatası"}"
+        } finally {
+            added = false
+        }
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()
