@@ -49,4 +49,28 @@ class HeadPoseEstimatorTest {
         tracker.reset()
         assertEquals(1f, tracker.confidence(FacePose(first.yaw + 0.4f, first.pitch, first.roll)), 0.001f)
     }
+
+    @Test fun yawAndPitchRemainStableWhenTheFaceRolls() {
+        fun rotate(p: GazePoint3D, angle: Float): GazePoint3D {
+            val c = kotlin.math.cos(angle)
+            val s = kotlin.math.sin(angle)
+            val x = p.x - 0.5f
+            val y = p.y - 0.5f
+            return GazePoint3D(0.5f + x * c - y * s, 0.5f + x * s + y * c, p.z)
+        }
+        val points = listOf(
+            point(0.5f, 0.48f), point(0.5f, 0.1f), point(0.5f, 0.9f),
+            point(0.3f, 0.35f), point(0.7f, 0.35f),
+            point(0.38f, 0.68f), point(0.62f, 0.68f)
+        )
+        val base = HeadPoseEstimator.estimate(
+            points[0], points[1], points[2], points[3], points[4], points[5], points[6]
+        )!!
+        val rotated = points.map { rotate(it, 0.55f) }
+        val rolled = HeadPoseEstimator.estimate(
+            rotated[0], rotated[1], rotated[2], rotated[3], rotated[4], rotated[5], rotated[6]
+        )!!
+        assertEquals(base.yaw, rolled.yaw, 0.015f)
+        assertEquals(base.pitch, rolled.pitch, 0.015f)
+    }
 }
