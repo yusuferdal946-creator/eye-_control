@@ -61,16 +61,16 @@ class CalibrationSolverTest {
     }
 
     @Test fun calibrationLearnsHeadYawAndPitchCompensation() {
+        val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
+        val ys = listOf(0.15f, 0.50f, 0.85f)
+        val yaws = listOf(-0.22f, 0.18f, 0.05f, -0.12f, 0.16f, -0.08f, 0.21f, -0.17f, -0.04f, 0.13f, -0.19f, 0.09f)
+        val pitches = listOf(0.14f, -0.10f, 0.20f, -0.16f, -0.04f, 0.18f, -0.20f, 0.08f, 0.12f, -0.14f, 0.03f, -0.06f)
         val samples = buildList {
-            val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
-            val ys = listOf(0.15f, 0.50f, 0.85f)
             var index = 0
             for (y in ys) for (x in xs) {
-                val yaw = if (index % 2 == 0) -0.22f else 0.22f
-                val pitch = if ((index / 2) % 2 == 0) -0.16f else 0.16f
-                val targetX = (x + yaw * 0.12f).coerceIn(0f, 1f)
-                val targetY = (y + pitch * 0.10f).coerceIn(0f, 1f)
-                add(CalibrationSample(x, y, targetX, targetY, yaw, pitch))
+                val yaw = yaws[index]
+                val pitch = pitches[index]
+                add(CalibrationSample(x, y, x + yaw * 0.12f, y + pitch * 0.10f, yaw, pitch))
                 index++
             }
         }
