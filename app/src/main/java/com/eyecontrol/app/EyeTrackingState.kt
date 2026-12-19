@@ -138,13 +138,18 @@ object EyeTrackingState {
         samples.add(CalibrationSample(gaze.x, gaze.y, targetX, targetY))
         if (samples.size >= 9) {
             val fit = CalibrationSolver.fit(samples)
-            if (fit == null) {
+            if (fit != null) {
+                coefficients = fit
+                calibrated = true
+            } else if (samples.size < 12) {
+                // Keep valid captures and gather more geometry instead of
+                // trapping the user on point 9 because one sample was noisy.
+                lastCalibrationFailure = "Ölçüm modeli henüz oturmadı. Ek kalibrasyon noktalarına devam et."
+            } else {
                 samples.removeAt(samples.lastIndex)
-                lastCalibrationFailure = "9 nokta alındı ancak ölçümler birbiriyle uyuşmadı. Kalibrasyonu yeniden başlatıp telefonu sabit tut."
+                lastCalibrationFailure = "12 nokta sonunda güvenilir model oluşmadı. Kalibrasyonu yeniden dene."
                 return false
             }
-            coefficients = fit
-            calibrated = true
         }
         return true
     }
