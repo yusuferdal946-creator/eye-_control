@@ -127,7 +127,7 @@ class EyeTrackingService : LifecycleService() {
                 val poseConfidence = headPose?.let { headMotionTracker.confidence(it) } ?: 0.65f
                 val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
                 if (estimate != null && combinedConfidence >= 0.16f) {
-                    EyeTrackingState.update(estimate.x, estimate.y, combinedConfidence)
+                    EyeTrackingState.update(estimate, headPose, poseConfidence)
                     // Overlay is independent of the activity and remains visible
                     // when the user switches to another app.
                     overlay?.update(EyeTrackingState.screenPoint)
