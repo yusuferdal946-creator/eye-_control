@@ -29,6 +29,12 @@ class MainActivity : AppCompatActivity() {
     private var tracking = false
     private var calibrating = false
     private var calibrationIndex = 0
+    private var validating = false
+    private var validationIndex = 0
+    private val validationTargets = listOf(
+        0.50f to 0.50f, 0.18f to 0.22f, 0.82f to 0.22f,
+        0.18f to 0.78f, 0.82f to 0.78f
+    )
     private val targets = listOf(
         0.14f to 0.18f, 0.38f to 0.18f, 0.62f to 0.18f, 0.86f to 0.18f,
         0.14f to 0.50f, 0.38f to 0.50f, 0.62f to 0.50f, 0.86f to 0.50f,
@@ -213,22 +219,73 @@ class MainActivity : AppCompatActivity() {
         calibrationIndex++
         if (calibrationIndex >= targets.size) {
             calibrating = false
-            target.visibility = View.GONE
             EyeTrackingState.saveCalibration(this)
-            calibrationButton.text = "Kalibrasyonu yeniden yap"
-            calibrationButton.isEnabled = true
-            calibrationButton.setOnClickListener { beginCalibration() }
-            status.text = if (EyeTrackingState.calibrated) {
-                tracking = true
-                trackingButton.text = "Takibi durdur"
-                "12 noktalı kalibrasyon kaydedildi. Göz takibi açık; başka uygulamaya geçebilirsin."
+            if (EyeTrackingState.calibrated) {
+                EyeTrackingState.resetValidation()
+                validating = true
+                validationIndex = 0
+                target.visibility = View.VISIBLE
+                placeValidationTarget()
+                calibrationButton.text = "Doğrulama noktasını ölç (1/5)"
+                calibrationButton.setOnClickListener { captureValidationPoint() }
+                status.text = "Kalibrasyon modeli hazır. Şimdi modelin doğruluğunu ölçmek için beş ayrı hedefe sırayla bak."
             } else {
-                "Kalibrasyon modeli oluşturulamadı. Kalibrasyonu yeniden dene."
+                target.visibility = View.GONE
+                calibrationButton.text = "Kalibrasyonu yeniden yap"
+                calibrationButton.setOnClickListener { beginCalibration() }
+                status.text = "İki göz için güvenilir kalibrasyon modeli oluşturulamadı. Kalibrasyonu yeniden dene."
             }
         } else {
             calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/12)"
             status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/${targets.size} hedefine bak."
             placeTarget()
+        }
+    }
+
+    private fun placeValidationTarget() {
+        if (!validating || validationIndex !in validationTargets.indices) return
+        val (x, y) = validationTargets[validationIndex]
+        rootFrame.post {
+            val size = dp(30)
+            target.x = x * rootFrame.width - size / 2f
+            target.y = y * rootFrame.height - size / 2f
+            target.post { EyeTrackingState.beginCalibrationPoint() }
+        }
+    }
+
+    private fun captureValidationPoint() {
+        val location = IntArray(2)
+        target.getLocationOnScreen(location)
+        val metrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
+            .defaultDisplay.getRealMetrics(metrics)
+        val targetX = ((location[0] + target.width / 2f) / metrics.widthPixels).coerceIn(0.015f, 0.985f)
+        val targetY = ((location[1] + target.height / 2f) / metrics.heightPixels).coerceIn(0.015f, 0.985f)
+        val error = EyeTrackingState.recordValidationPoint(targetX, targetY)
+        if (error == null) {
+            status.text = EyeTrackingState.lastCalibrationFailure
+                ?: "Ölçüm henüz kararlı değil. Hedefe sabit bakıp tekrar dene."
+            return
+        }
+        validationIndex++
+        if (validationIndex >= validationTargets.size) {
+            validating = false
+            target.visibility = View.GONE
+            val average = EyeTrackingState.averageValidationError()
+            calibrationButton.text = "Kalibrasyonu yeniden yap"
+            calibrationButton.setOnClickListener { beginCalibration() }
+            tracking = true
+            trackingButton.text = "Takibi durdur"
+            status.text = if (average != null) {
+                "Kalibrasyon doğrulandı. Ortalama konum hatası: %.1f%%. Göz takibi açık.".format(average * 100f)
+            } else {
+                "Kalibrasyon doğrulandı. Göz takibi açık."
+            }
+        } else {
+            calibrationButton.text = "Doğrulama noktasını ölç (${validationIndex + 1}/5)"
+            status.text = "Nokta ölçüldü. Şimdi ${validationIndex + 1}/5 doğrulama hedefine bak."
+            placeValidationTarget()
         }
     }
 
@@ -258,6 +315,7 @@ class MainActivity : AppCompatActivity() {
         EyeTrackingServiceRunning.isRunning = false
         tracking = false
         calibrating = false
+        validating = false
         target.visibility = View.GONE
         trackingButton.text = "Göz takibini başlat"
         status.text = "Göz takibi durduruldu. Kamera kapatıldı ve imleç kaldırıldı."
