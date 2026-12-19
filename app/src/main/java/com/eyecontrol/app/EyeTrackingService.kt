@@ -39,6 +39,8 @@ class EyeTrackingService : LifecycleService() {
         if (android.provider.Settings.canDrawOverlays(this)) {
             overlay = GazeOverlay(this)
             activeOverlay = overlay
+        } else {
+            EyeTrackingState.lastError = "İmleç izni kapalı: Diğer uygulamaların üzerinde gösterme iznini aç."
         }
         startFaceTracking()
     }
@@ -109,10 +111,10 @@ class EyeTrackingService : LifecycleService() {
                 val left = eyeRatio(points, 468, 33, 133, 159, 145)
                 val right = eyeRatio(points, 473, 263, 362, 386, 374)
                 EyeTrackingState.update((left.first + right.first) / 2f, (left.second + right.second) / 2f)
-                if (EyeTrackingState.calibrated) {
-                    overlay?.show()
-                    overlay?.update(EyeTrackingState.screenPoint)
-                } else overlay?.hide()
+                // İmleci yalnızca kalibrasyon bayrağına bağlama. Kalibrasyon kaydı
+                // başarısız olsa bile görünürlük ve ham bakış akışı test edilebilsin.
+                overlay?.show()
+                overlay?.update(EyeTrackingState.screenPoint)
             } else {
                 EyeTrackingState.faceDetected = false
                 overlay?.hide()
