@@ -37,22 +37,18 @@ object GazeEstimator {
                 r.x, r.y, if (b == null) 0f else r.quality
             )
         }
-        val disagreement = abs(a.x - b.x) + abs(a.y - b.y)
+        val disagreement = sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y))
         val total = (a.quality + b.quality).coerceAtLeast(1e-4f)
-        val agreement = (1f - disagreement / 0.72f).coerceIn(0.12f, 1f)
+        val agreement = (1f - disagreement / 0.58f).coerceIn(0.10f, 1f)
         val strongest = if (a.quality >= b.quality) a else b
-        val x: Float
-        val y: Float
-        val quality: Float
-        if (disagreement > 0.48f) {
-            x = strongest.x
-            y = strongest.y
-            quality = strongest.quality * 0.42f
-        } else {
-            x = ((a.x * a.quality + b.x * b.quality) / total).coerceIn(0f, 1f)
-            y = ((a.y * a.quality + b.y * b.quality) / total).coerceIn(0f, 1f)
-            quality = ((total * 0.5f) * agreement).coerceIn(0f, 1f)
-        }
+        val averageX = (a.x * a.quality + b.x * b.quality) / total
+        val averageY = (a.y * a.quality + b.y * b.quality) / total
+        // Smoothly trust the clearer eye more as binocular disagreement grows.
+        // This avoids the abrupt jumps caused by a hard disagreement threshold.
+        val dominance = ((disagreement - 0.16f) / 0.42f).coerceIn(0f, 0.82f)
+        val x = (averageX * (1f - dominance) + strongest.x * dominance).coerceIn(0f, 1f)
+        val y = (averageY * (1f - dominance) + strongest.y * dominance).coerceIn(0f, 1f)
+        val quality = ((total * 0.5f) * agreement * (1f - dominance * 0.18f)).coerceIn(0f, 1f)
         return GazeEstimate(x, y, quality, a.x, a.y, a.quality, b.x, b.y, b.quality)
     }
 
