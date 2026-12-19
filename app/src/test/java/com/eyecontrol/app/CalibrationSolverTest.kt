@@ -83,6 +83,19 @@ class CalibrationSolverTest {
         assert(turned.second > neutral.second)
     }
 
+    @Test fun headMotionTermsAreNotInventedWhenCalibrationHasNoPoseVariation() {
+        val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
+        val ys = listOf(0.15f, 0.50f, 0.85f)
+        val samples = buildList {
+            for (y in ys) for (x in xs) add(CalibrationSample(x, y, x, y, 0.1f, -0.08f))
+        }
+        val model = CalibrationSolver.fit(samples)!!
+        val neutral = model.map(0.5f, 0.5f, 0.1f, -0.08f)
+        val unsupportedPose = model.map(0.5f, 0.5f, 0.8f, 0.7f)
+        assertEquals(neutral.first, unsupportedPose.first, 0.001f)
+        assertEquals(neutral.second, unsupportedPose.second, 0.001f)
+    }
+
     @Test fun normalizedQuadraticFeaturesMapCurvedCalibration() {
         val coords = listOf(0.12f, 0.50f, 0.88f)
         val samples = buildList {
