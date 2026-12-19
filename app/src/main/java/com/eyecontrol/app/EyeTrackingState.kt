@@ -293,5 +293,17 @@ object EyeTrackingState {
     @Synchronized fun averageValidationError(): Float? =
         validationErrors.takeIf { it.isNotEmpty() }?.average()?.toFloat()
 
+    @Synchronized fun maximumValidationError(): Float? = validationErrors.maxOrNull()
+
+    /** Five-point validation is only called successful when both average and worst-point errors are acceptable. */
+    @Synchronized fun isValidationAccurate(
+        maxAverageError: Float = 0.12f,
+        maxSinglePointError: Float = 0.22f
+    ): Boolean {
+        val average = averageValidationError() ?: return false
+        val maximum = maximumValidationError() ?: return false
+        return average <= maxAverageError && maximum <= maxSinglePointError
+    }
+
     @Synchronized fun calibrationCount() = leftSamples.size
 }
