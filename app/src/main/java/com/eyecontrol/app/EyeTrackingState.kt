@@ -13,6 +13,7 @@ object EyeTrackingState {
     @Volatile var calibrated: Boolean = false
         private set
     private val recent = ArrayDeque<PointF>()
+    private val temporalFilter = GazeTemporalFilter()
     private val samples = mutableListOf<CalibrationSample>()
     private var coefficients: CalibrationCoefficients? = null
     @Volatile private var smoothing = 0.28f
@@ -49,8 +50,10 @@ object EyeTrackingState {
     @Synchronized fun update(rawX: Float, rawY: Float, confidence: Float = 1f) {
         if (!rawX.isFinite() || !rawY.isFinite() || !confidence.isFinite() || confidence < 0.16f) return
         gazeConfidence = confidence.coerceIn(0f, 1f)
-        val x = rawX.coerceIn(0f, 1f)
-        val y = rawY.coerceIn(0f, 1f)
+        val filtered = temporalFilter.filter(rawX.coerceIn(0f, 1f), rawY.coerceIn(0f, 1f), confidence) ?: return
+        val x = filtered.x
+        val y = filtered.y
+        gazeConfidence = filtered.confidence
         rawGaze = PointF(x, y)
         recent.addLast(PointF(x, y))
         while (recent.size > MAX_RECENT) recent.removeFirst()
@@ -68,7 +71,7 @@ object EyeTrackingState {
     }
 
     /** Discard all frames from the previous calibration target. */
-    @Synchronized fun beginCalibrationPoint() { recent.clear() }
+    @Synchronized fun beginCalibrationPoint() { recent.clear(); temporalFilter.clear() }
     @Synchronized fun isGazeStable(): Boolean = stableAverage() != null
 
     @Synchronized private fun stableAverage(): PointF? {
@@ -85,6 +88,7 @@ object EyeTrackingState {
     @Synchronized fun resetCalibration(context: Context? = null) {
         samples.clear()
         recent.clear()
+        temporalFilter.clear()
         coefficients = null
         calibrated = false
         smoothedX = 0.5f

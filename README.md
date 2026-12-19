@@ -1,4 +1,4 @@
-# EYE CONTROL Android 0.4.0
+# EYE CONTROL Android 0.6.0
 
 Bağımsız Android göz takip prototipi. NEXORA'dan bağımsızdır.
 
@@ -88,3 +88,13 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Adds synthetic head-roll invariance tests.
 
 Synthetic tests verify geometry only; actual gaze accuracy still requires calibration and testing on the target phone.
+
+
+## 0.6.0 temporal gaze stabilization
+
+- Applies a rolling median to the last five valid gaze estimates before cursor mapping.
+- Suppresses isolated landmark jumps while allowing sustained intentional eye movement through the filter window.
+- Clears temporal history between calibration targets so samples from the previous target cannot leak into the next target.
+- Adds unit tests for single-frame outlier suppression and sustained movement response.
+
+This improves cursor stability but does not turn a single RGB camera into a physical depth sensor. Gaze direction remains an estimate from MediaPipe face landmarks and requires calibration on the target phone.
