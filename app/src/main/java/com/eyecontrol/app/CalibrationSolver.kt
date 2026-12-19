@@ -80,7 +80,7 @@ object CalibrationSolver {
             }
         }
 
-        val finalModel = model ?: return null
+        val finalModel = solveWeighted(samples, weights, featureCount) ?: model ?: return null
         val residuals = samples.map { sample ->
             val predicted = finalModel.map(sample.gazeX, sample.gazeY)
             val dx = (predicted.first - sample.targetX).toDouble()
