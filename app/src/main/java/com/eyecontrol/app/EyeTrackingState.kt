@@ -10,6 +10,8 @@ object EyeTrackingState {
     @Volatile var faceDetected: Boolean = false
     @Volatile var gazeConfidence: Float = 0f
     @Volatile var lastError: String? = null
+    @Volatile var lastCalibrationFailure: String? = null
+        private set
     @Volatile var calibrated: Boolean = false
         private set
     private val recent = ArrayDeque<PointF>()
@@ -26,7 +28,7 @@ object EyeTrackingState {
     private const val MAX_RECENT = 45
     private const val STABILITY_WINDOW = 30
     private const val MIN_STABILITY_SAMPLES = 18
-    private const val MAX_AXIS_VARIANCE = 0.0016f
+    private const val MAX_AXIS_VARIANCE = 0.0036f
 
     @Synchronized fun initialize(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -79,13 +81,36 @@ object EyeTrackingState {
     @Synchronized fun isGazeStable(): Boolean = stableAverage() != null
 
     @Synchronized private fun stableAverage(): PointF? {
-        if (recent.size < MIN_STABILITY_SAMPLES) return null
+        lastCalibrationFailure = null
+        if (recent.size < MIN_STABILITY_SAMPLES) {
+            lastCalibrationFailure = "Yeterli göz karesi alınamadı. Kameraya bakıp biraz daha bekle."
+            return null
+        }
         val values = recent.takeLast(minOf(STABILITY_WINDOW, recent.size))
-        val meanX = values.map { it.x }.average().toFloat()
-        val meanY = values.map { it.y }.average().toFloat()
-        val varianceX = values.map { (it.x - meanX) * (it.x - meanX) }.average().toFloat()
-        val varianceY = values.map { (it.y - meanY) * (it.y - meanY) }.average().toFloat()
-        if (varianceX > MAX_AXIS_VARIANCE || varianceY > MAX_AXIS_VARIANCE) return null
+        // Iris landmarks occasionally jump at extreme gaze angles. Use the
+        // coordinate-wise median to reject isolated landmark spikes.
+        fun median(input: List<Float>): Float {
+            val sorted = input.sorted()
+            val middle = sorted.size / 2
+            return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2f else sorted[middle]
+        }
+        val medianX = median(values.map { it.x })
+        val medianY = median(values.map { it.y })
+        val inliers = values.filter {
+            kotlin.math.abs(it.x - medianX) <= 0.09f && kotlin.math.abs(it.y - medianY) <= 0.09f
+        }
+        if (inliers.size < maxOf(MIN_STABILITY_SAMPLES, (values.size * 0.65f).toInt())) {
+            lastCalibrationFailure = "Bakış ölçümü kararsız. Telefonu sabit tutup sarı hedefe bak."
+            return null
+        }
+        val meanX = inliers.map { it.x }.average().toFloat()
+        val meanY = inliers.map { it.y }.average().toFloat()
+        val varianceX = inliers.map { (it.x - meanX) * (it.x - meanX) }.average().toFloat()
+        val varianceY = inliers.map { (it.y - meanY) * (it.y - meanY) }.average().toFloat()
+        if (varianceX > MAX_AXIS_VARIANCE || varianceY > MAX_AXIS_VARIANCE) {
+            lastCalibrationFailure = "Bakışın hâlâ hareket ediyor. Hedefe sabit bakıp tekrar dene."
+            return null
+        }
         return PointF(meanX, meanY)
     }
 
@@ -106,12 +131,16 @@ object EyeTrackingState {
 
     @Synchronized fun addCalibrationPoint(targetX: Float, targetY: Float): Boolean {
         val gaze = stableAverage() ?: return false
-        if (!targetX.isFinite() || !targetY.isFinite()) return false
+        if (!targetX.isFinite() || !targetY.isFinite()) {
+            lastCalibrationFailure = "Kalibrasyon hedefinin ekran koordinatı geçersiz."
+            return false
+        }
         samples.add(CalibrationSample(gaze.x, gaze.y, targetX, targetY))
         if (samples.size >= 9) {
             val fit = CalibrationSolver.fit(samples)
             if (fit == null) {
                 samples.removeAt(samples.lastIndex)
+                lastCalibrationFailure = "9 nokta alındı ancak ölçümler birbiriyle uyuşmadı. Kalibrasyonu yeniden başlatıp telefonu sabit tut."
                 return false
             }
             coefficients = fit
