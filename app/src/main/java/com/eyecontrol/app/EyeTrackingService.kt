@@ -39,6 +39,10 @@ class EyeTrackingService : LifecycleService() {
         if (android.provider.Settings.canDrawOverlays(this)) {
             overlay = GazeOverlay(this)
             activeOverlay = overlay
+            // İmleci yüz algılamasından bağımsız ekle. Kamera/model yüz bulamasa
+            // bile kullanıcı overlay izninin çalıştığını ekranda görebilsin.
+            overlay?.show()
+            overlay?.update(EyeTrackingState.screenPoint)
         } else {
             EyeTrackingState.lastError = "İmleç izni kapalı: Diğer uygulamaların üzerinde gösterme iznini aç."
         }
@@ -111,13 +115,12 @@ class EyeTrackingService : LifecycleService() {
                 val left = eyeRatio(points, 468, 33, 133, 159, 145)
                 val right = eyeRatio(points, 473, 263, 362, 386, 374)
                 EyeTrackingState.update((left.first + right.first) / 2f, (left.second + right.second) / 2f)
-                // İmleci yalnızca kalibrasyon bayrağına bağlama. Kalibrasyon kaydı
-                // başarısız olsa bile görünürlük ve ham bakış akışı test edilebilsin.
-                overlay?.show()
+                // Overlay zaten servis başlarken gösterilir; yüz algılandığında
+                // yalnızca konumunu güncelle.
                 overlay?.update(EyeTrackingState.screenPoint)
             } else {
+                // Yüz geçici olarak kaybolsa da imleci ekrandan kaldırma.
                 EyeTrackingState.faceDetected = false
-                overlay?.hide()
             }
         } finally {
             if (rotated !== bitmap) rotated.recycle()
