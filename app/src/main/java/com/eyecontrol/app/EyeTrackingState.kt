@@ -49,7 +49,6 @@ object EyeTrackingState {
         smoothedY += (targetY - smoothedY) * smoothing
         screenPoint = PointF(smoothedX, smoothedY)
         faceDetected = true
-        lastError = null
     }
 
     @Synchronized fun recentAverage(minSamples: Int = 8): PointF? {
