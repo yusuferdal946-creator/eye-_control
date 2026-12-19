@@ -54,11 +54,40 @@ object CalibrationSolver {
         // Do not fit head-motion coefficients when the calibration did not
         // actually sample enough head movement. Otherwise ridge regularization
         // can hide an under-constrained model and produce unstable extrapolation.
-        if (samples.size >= 12 && yawRange >= 0.035f && pitchRange >= 0.035f) {
+        if (samples.size >= 12 && yawRange >= 0.035f && pitchRange >= 0.035f &&
+            hasBalancedHeadPoseCoverage(samples)) {
             fitRobust(samples, 8, MAX_QUADRATIC_RMS_ERROR)?.let { return it }
         }
         return fitRobust(samples, 6, MAX_QUADRATIC_RMS_ERROR)
             ?: fitRobust(samples, 3, MAX_AFFINE_RMS_ERROR)
+    }
+
+    /**
+     * Head-pose coefficients need repeated observations in both directions.
+     * Four cardinal captures provide only one observation per sign and make
+     * the 8-feature regression under-constrained, so fall back to gaze-only.
+     */
+    private fun hasBalancedHeadPoseCoverage(samples: List<CalibrationSample>): Boolean {
+        fun median(values: List<Float>): Float {
+            val sorted = values.sorted()
+            val middle = sorted.size / 2
+            return if (sorted.size % 2 == 0) {
+                (sorted[middle - 1] + sorted[middle]) / 2f
+            } else sorted[middle]
+        }
+        val neutralYaw = median(samples.map { it.headYaw })
+        val neutralPitch = median(samples.map { it.headPitch })
+        val threshold = 0.035f
+        val yawPositive = samples.count { it.headYaw - neutralYaw >= threshold }
+        val yawNegative = samples.count { neutralYaw - it.headYaw >= threshold }
+        val pitchPositive = samples.count { it.headPitch - neutralPitch >= threshold }
+        val pitchNegative = samples.count { neutralPitch - it.headPitch >= threshold }
+        val poseDiverse = samples.count {
+            kotlin.math.abs(it.headYaw - neutralYaw) >= threshold ||
+                kotlin.math.abs(it.headPitch - neutralPitch) >= threshold
+        }
+        return poseDiverse >= 8 && yawPositive >= 2 && yawNegative >= 2 &&
+            pitchPositive >= 2 && pitchNegative >= 2
     }
 
     private fun fitRobust(samples: List<CalibrationSample>, featureCount: Int, maxRmsError: Double): CalibrationCoefficients? {
