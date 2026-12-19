@@ -242,5 +242,24 @@ object EyeTrackingState {
         editor.apply()
     }
 
+    private val validationErrors = mutableListOf<Float>()
+
+    @Synchronized fun resetValidation() { validationErrors.clear() }
+
+    /** Returns normalized screen-diagonal error for a stable, independent validation target. */
+    @Synchronized fun recordValidationPoint(targetX: Float, targetY: Float): Float? {
+        if (!calibrated || !targetX.isFinite() || !targetY.isFinite()) return null
+        if (stableAverage() == null) return null
+        val dx = screenPoint.x - targetX
+        val dy = screenPoint.y - targetY
+        val error = kotlin.math.sqrt(dx * dx + dy * dy)
+        if (!error.isFinite()) return null
+        validationErrors.add(error)
+        return error
+    }
+
+    @Synchronized fun averageValidationError(): Float? =
+        validationErrors.takeIf { it.isNotEmpty() }?.average()?.toFloat()
+
     @Synchronized fun calibrationCount() = leftSamples.size
 }
