@@ -114,7 +114,9 @@ class EyeTrackingService : LifecycleService() {
             if (points != null && points.size >= 478) {
                 fun p(index: Int) = GazePoint3D(points[index].x(), points[index].y(), points[index].z())
                 val left = EyeLandmarks3D(p(468), p(33), p(133), p(159), p(145))
-                val right = EyeLandmarks3D(p(473), p(263), p(362), p(386), p(374))
+                // The right eye's image-space outer/inner corner order is reversed.
+                // Keep both eyes' horizontal axes aligned left-to-right.
+                val right = EyeLandmarks3D(p(473), p(362), p(263), p(386), p(374))
                 val estimate = GazeEstimator.estimate(left, right)
                 if (estimate != null && estimate.confidence >= 0.16f) {
                     EyeTrackingState.update(estimate.x, estimate.y, estimate.confidence)

@@ -68,3 +68,13 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Dokuz noktalı kalibrasyon, kararlılık kontrolü ve ekran koordinatı eşlemesi iyileştirilmiştir; gerçek doğruluk ancak cihaz üzerinde ölçülebilir.
 - Android üretici pil yönetimi uzun süreli kamera hizmetini kısıtlayabilir.
 - Android 16 / Infinix cihazında gerçek cihaz testi henüz yapılmadı. Kaynak incelemesi ve birim testleri gerçek cihaz testinin yerine geçmez.
+
+## 0.5.0 gaze estimation
+
+- Uses MediaPipe Face Landmarker iris and eyelid landmarks in its normalized 3D face coordinate space.
+- Projects iris movement onto each eye's local horizontal and vertical axes, so head roll and camera framing have less influence than raw image X/Y ratios.
+- Aligns the left and right eye coordinate directions before binocular fusion.
+- Rejects closed-eye/blink frames and reduces confidence when the two eyes disagree.
+- Keeps processing on-device after the bundled Face Landmarker model is installed; no conversational AI model or network request is used during tracking.
+
+**Accuracy note:** this is a camera-only, monocular RGB estimate using MediaPipe's predicted 3D landmarks, not a dedicated depth sensor or medical-grade eye tracker. Lighting, glasses reflections, camera placement, head movement, and individual eye geometry still affect accuracy. Recalibrate while wearing the glasses and keep the phone in a fixed position.
