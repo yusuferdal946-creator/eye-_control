@@ -3,7 +3,6 @@ package com.eyecontrol.app
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/** MediaPipe normalized 3D landmark coordinates. */
 data class GazePoint3D(val x: Float, val y: Float, val z: Float)
 
 data class EyeLandmarks3D(
@@ -14,16 +13,13 @@ data class EyeLandmarks3D(
     val lowerLid: GazePoint3D
 )
 
-data class GazeEstimate(val x: Float, val y: Float, val confidence: Float)
+data class GazeEstimate(
+    val x: Float, val y: Float, val confidence: Float,
+    val leftX: Float, val leftY: Float, val leftConfidence: Float,
+    val rightX: Float, val rightY: Float, val rightConfidence: Float
+)
 
-/**
- * Estimates iris position in a per-eye orthonormal coordinate frame.
- * The frame is built from eye corners and eyelids, so image roll and much
- * of the head/camera framing variation are normalized before calibration.
- *
- * This estimates eye-in-socket direction from monocular RGB landmarks. It is
- * not a physical depth measurement and still requires per-device calibration.
- */
+/** Keeps independent eye signals available for per-eye calibration. */
 object GazeEstimator {
     private data class EyeSignal(val x: Float, val y: Float, val quality: Float)
 
@@ -31,22 +27,33 @@ object GazeEstimator {
         val a = eyeSignal(left)
         val b = eyeSignal(right)
         if (a == null && b == null) return null
-        if (a == null) return b?.let { GazeEstimate(it.x, it.y, it.quality * 0.5f) }
-        if (b == null) return GazeEstimate(a.x, a.y, a.quality * 0.5f)
-
-        val disagreement = abs(a.x - b.x) + abs(a.y - b.y)
-        if (disagreement > 0.62f) {
-            val strongest = if (a.quality >= b.quality) a else b
-            return GazeEstimate(strongest.x, strongest.y, strongest.quality * 0.35f)
+        val l = a ?: b!!
+        val r = b ?: a!!
+        if (a == null || b == null) {
+            val only = a ?: b!!
+            return GazeEstimate(
+                only.x, only.y, only.quality * 0.5f,
+                l.x, l.y, if (a == null) 0f else l.quality,
+                r.x, r.y, if (b == null) 0f else r.quality
+            )
         }
-
-        val total = a.quality + b.quality
-        val agreement = (1f - disagreement / 0.9f).coerceIn(0.25f, 1f)
-        return GazeEstimate(
-            ((a.x * a.quality + b.x * b.quality) / total).coerceIn(0f, 1f),
-            ((a.y * a.quality + b.y * b.quality) / total).coerceIn(0f, 1f),
-            (((a.quality + b.quality) * 0.5f) * agreement).coerceIn(0f, 1f)
-        )
+        val disagreement = abs(a.x - b.x) + abs(a.y - b.y)
+        val total = (a.quality + b.quality).coerceAtLeast(1e-4f)
+        val agreement = (1f - disagreement / 0.72f).coerceIn(0.12f, 1f)
+        val strongest = if (a.quality >= b.quality) a else b
+        val x: Float
+        val y: Float
+        val quality: Float
+        if (disagreement > 0.48f) {
+            x = strongest.x
+            y = strongest.y
+            quality = strongest.quality * 0.42f
+        } else {
+            x = ((a.x * a.quality + b.x * b.quality) / total).coerceIn(0f, 1f)
+            y = ((a.y * a.quality + b.y * b.quality) / total).coerceIn(0f, 1f)
+            quality = ((total * 0.5f) * agreement).coerceIn(0f, 1f)
+        }
+        return GazeEstimate(x, y, quality, a.x, a.y, a.quality, b.x, b.y, b.quality)
     }
 
     private fun eyeSignal(eye: EyeLandmarks3D): EyeSignal? {
@@ -54,23 +61,20 @@ object GazeEstimator {
         val width = horizontal.length()
         if (!width.isFinite() || width < 1e-4f) return null
         val h = horizontal / width
-
         val rawVertical = eye.lowerLid - eye.upperLid
-        // Gram-Schmidt: remove any component parallel to the horizontal axis.
         val vertical = rawVertical - h * rawVertical.dot(h)
         val aperture = vertical.length()
-        if (!aperture.isFinite() || aperture / width !in 0.075f..0.60f) return null
+        val apertureRatio = aperture / width
+        if (!aperture.isFinite() || apertureRatio !in 0.075f..0.60f) return null
         val v = vertical / aperture
-
-        val eyeCenter = (eye.outerCorner + eye.innerCorner + eye.upperLid + eye.lowerLid) / 4f
-        val irisOffset = eye.iris - eyeCenter
-        val x = 0.5f + irisOffset.dot(h) / width
-        val y = 0.5f + irisOffset.dot(v) / aperture
+        val center = (eye.outerCorner + eye.innerCorner + eye.upperLid + eye.lowerLid) / 4f
+        val offset = eye.iris - center
+        val x = 0.5f + offset.dot(h) / width
+        val y = 0.5f + offset.dot(v) / aperture
         if (!x.isFinite() || !y.isFinite() || x !in -0.25f..1.25f || y !in -0.25f..1.25f) return null
-
-        val openness = ((aperture / width - 0.075f) / 0.20f).coerceIn(0.15f, 1f)
-        val boundsQuality = (1f - (maxOf(abs(x - 0.5f), abs(y - 0.5f)) - 0.5f).coerceAtLeast(0f))
-            .coerceIn(0.4f, 1f)
+        val openness = ((apertureRatio - 0.075f) / 0.22f).coerceIn(0.12f, 1f)
+        val edgeDistance = maxOf(abs(x - 0.5f), abs(y - 0.5f))
+        val boundsQuality = (1f - (edgeDistance - 0.42f).coerceAtLeast(0f) * 0.9f).coerceIn(0.35f, 1f)
         return EyeSignal(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f), openness * boundsQuality)
     }
 
