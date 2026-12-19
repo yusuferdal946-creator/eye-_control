@@ -282,6 +282,8 @@ class MainActivity : AppCompatActivity() {
         if (validationIndex >= validationTargets.size) {
             validating = false
             target.visibility = View.GONE
+            val refined = EyeTrackingState.refineCalibrationFromValidation()
+            if (refined) EyeTrackingState.saveCalibration(this)
             val average = EyeTrackingState.averageValidationError()
             calibrationButton.text = "Kalibrasyonu yeniden yap"
             calibrationButton.setOnClickListener { beginCalibration() }
@@ -292,11 +294,13 @@ class MainActivity : AppCompatActivity() {
                 average == null || maximum == null ->
                     "Doğrulama ölçümü tamamlanamadı. Kalibrasyonu yeniden yap."
                 EyeTrackingState.isValidationAccurate() ->
-                    "Kalibrasyon doğrulandı. Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Göz takibi açık."
-                        .format(average * 100f, maximum * 100f)
+                    (if (refined) "Kalibrasyon doğrulandı ve doğrulama verileriyle model iyileştirildi. " else "Kalibrasyon doğrulandı. ") +
+                        "Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Göz takibi açık."
+                            .format(average * 100f, maximum * 100f)
                 else ->
-                    "Kalibrasyon ölçüldü ancak doğruluk yetersiz. Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Daha iyi sonuç için yeniden kalibre et."
-                        .format(average * 100f, maximum * 100f)
+                    (if (refined) "Doğrulama verileri modeli iyileştirdi ancak ölçülen hata hâlâ yüksek. " else "Kalibrasyon ölçüldü ancak doğruluk yetersiz. ") +
+                        "Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Daha iyi sonuç için yeniden kalibre et."
+                            .format(average * 100f, maximum * 100f)
             }
         } else {
             calibrationButton.text = "Doğrulama noktasını ölç (${validationIndex + 1}/5)"
