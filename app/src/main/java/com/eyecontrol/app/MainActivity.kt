@@ -30,9 +30,9 @@ class MainActivity : AppCompatActivity() {
     private var calibrating = false
     private var calibrationIndex = 0
     private val targets = listOf(
-        0.16f to 0.16f, 0.50f to 0.16f, 0.84f to 0.16f,
-        0.16f to 0.50f, 0.50f to 0.50f, 0.84f to 0.50f,
-        0.16f to 0.84f, 0.50f to 0.84f, 0.84f to 0.84f
+        0.14f to 0.18f, 0.38f to 0.18f, 0.62f to 0.18f, 0.86f to 0.18f,
+        0.14f to 0.50f, 0.38f to 0.50f, 0.62f to 0.50f, 0.86f to 0.50f,
+        0.14f to 0.82f, 0.38f to 0.82f, 0.62f to 0.82f, 0.86f to 0.82f
     )
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(10))
         }
         calibrationButton = Button(this).apply {
-            text = "9 noktalı kalibrasyonu başlat"
+            text = "12 noktalı kalibrasyonu başlat"
             setOnClickListener { beginCalibration() }
         }
         trackingButton = Button(this).apply {
@@ -227,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/9)"
-            status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/9 hedefine bak."
+            status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/${targets.size} hedefine bak."
             placeTarget()
         }
     }
