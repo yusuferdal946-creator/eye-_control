@@ -107,7 +107,7 @@ class EyeTrackingService : LifecycleService() {
             val points = result?.faceLandmarks()?.firstOrNull()
             if (points != null && points.size >= 478) {
                 val left = eyeRatio(points, 468, 33, 133, 159, 145)
-                val right = eyeRatio(points, 473, 362, 263, 386, 374)
+                val right = eyeRatio(points, 473, 263, 362, 386, 374)
                 EyeTrackingState.update((left.first + right.first) / 2f, (left.second + right.second) / 2f)
                 if (EyeTrackingState.calibrated) {
                     overlay?.show()
