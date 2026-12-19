@@ -30,9 +30,9 @@ class MainActivity : AppCompatActivity() {
     private var calibrating = false
     private var calibrationIndex = 0
     private val targets = listOf(
-        0.12f to 0.12f, 0.50f to 0.12f, 0.88f to 0.12f,
-        0.12f to 0.50f, 0.50f to 0.50f, 0.88f to 0.50f,
-        0.12f to 0.88f, 0.50f to 0.88f, 0.88f to 0.88f
+        0.16f to 0.16f, 0.50f to 0.16f, 0.84f to 0.16f,
+        0.16f to 0.50f, 0.50f to 0.50f, 0.84f to 0.50f,
+        0.16f to 0.84f, 0.50f to 0.84f, 0.84f to 0.84f
     )
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -192,7 +192,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun captureCalibrationPoint() {
         if (!EyeTrackingState.isGazeStable()) {
-            status.text = "Göz verisi henüz sabit değil. Hedefe bakmaya devam et ve tekrar dene."
+            status.text = EyeTrackingState.lastCalibrationFailure ?: "Göz verisi henüz sabit değil. Hedefe bakmaya devam et ve tekrar dene."
             return
         }
         // Measure in physical display coordinates, including system bars.
@@ -207,7 +207,7 @@ class MainActivity : AppCompatActivity() {
         val targetY = ((location[1] + target.height / 2f) / metrics.heightPixels)
             .coerceIn(0.015f, 0.985f)
         if (!EyeTrackingState.addCalibrationPoint(targetX, targetY)) {
-            status.text = "Ölçüm kararlı veya tutarlı değil. Telefonu sabit tutup hedefe tekrar bak."
+            status.text = EyeTrackingState.lastCalibrationFailure ?: "Ölçüm kararlı veya tutarlı değil. Telefonu sabit tutup hedefe tekrar bak."
             return
         }
         calibrationIndex++
