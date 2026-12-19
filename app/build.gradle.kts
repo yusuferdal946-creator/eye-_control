@@ -1,3 +1,6 @@
+import java.net.URL
+import java.security.MessageDigest
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -38,12 +41,12 @@ tasks.register("downloadFaceLandmarker") {
     doLast {
         val output = modelFile.asFile
         val expected = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
-        fun sha256(): String = java.security.MessageDigest.getInstance("SHA-256")
+        fun sha256(): String = MessageDigest.getInstance("SHA-256")
             .digest(output.readBytes()).joinToString("") { "%02x".format(it) }
         if (!output.exists() || sha256() != expected) {
             output.delete()
             output.parentFile.mkdirs()
-            val url = java.net.URL("https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task")
+            val url = URL("https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task")
             url.openStream().use { input -> output.outputStream().use { input.copyTo(it) } }
         }
         check(sha256() == expected) { "MediaPipe model SHA-256 doğrulaması başarısız." }
