@@ -3,32 +3,33 @@ package com.eyecontrol.app
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-data class CalibrationSample(val gazeX: Float, val gazeY: Float, val targetX: Float, val targetY: Float)
+data class CalibrationSample(
+    val gazeX: Float, val gazeY: Float, val targetX: Float, val targetY: Float,
+    val headYaw: Float = 0f, val headPitch: Float = 0f
+)
 
 data class CalibrationCoefficients(val x: DoubleArray, val y: DoubleArray) {
-    fun map(gazeX: Float, gazeY: Float): Pair<Float, Float> {
-        val f = features(gazeX.toDouble(), gazeY.toDouble())
+    fun map(gazeX: Float, gazeY: Float, headYaw: Float = 0f, headPitch: Float = 0f): Pair<Float, Float> {
+        val f = features(gazeX.toDouble(), gazeY.toDouble(), headYaw.toDouble(), headPitch.toDouble())
         return evaluate(x, f) to evaluate(y, f)
     }
     private fun evaluate(coefficients: DoubleArray, values: DoubleArray): Float =
-        (0 until 6).sumOf { coefficients[it] * values[it] }.toFloat()
+        (0 until 8).sumOf { coefficients[it] * values[it] }.toFloat()
 
     companion object {
-        internal fun features(x: Double, y: Double) = doubleArrayOf(
-            1.0, (x - 0.5) * 2.0, (y - 0.5) * 2.0,
-            ((x - 0.5) * 2.0).let { it * it },
-            ((y - 0.5) * 2.0).let { it * it },
-            ((x - 0.5) * 2.0) * ((y - 0.5) * 2.0)
-        )
+        internal fun features(x: Double, y: Double, yaw: Double = 0.0, pitch: Double = 0.0) =
+            doubleArrayOf(
+                1.0, (x - 0.5) * 2.0, (y - 0.5) * 2.0,
+                ((x - 0.5) * 2.0).let { it * it },
+                ((y - 0.5) * 2.0).let { it * it },
+                ((x - 0.5) * 2.0) * ((y - 0.5) * 2.0),
+                yaw.coerceIn(-1.5, 1.5) * 2.0,
+                pitch.coerceIn(-1.5, 1.5) * 2.0
+            )
     }
 }
 
-/**
- * Robust per-device calibration. Huber reweighting prevents one bad gaze
- * capture (blink, reflection or brief landmark jump) from dominating all
- * nine targets. Quadratic mapping is preferred; affine mapping is the
- * numerically safer fallback for noisy or poorly spread samples.
- */
+/** Robust eye-to-screen fit. Head yaw/pitch are learned as additional features when enough captures exist. */
 object CalibrationSolver {
     private const val RIDGE = 1e-3
     private const val MAX_QUADRATIC_RMS_ERROR = 0.20
@@ -38,79 +39,63 @@ object CalibrationSolver {
     fun fit(samples: List<CalibrationSample>): CalibrationCoefficients? {
         if (samples.size < 9) return null
         if (samples.any {
-                !it.gazeX.isFinite() || !it.gazeY.isFinite() ||
-                    !it.targetX.isFinite() || !it.targetY.isFinite() ||
-                    it.gazeX !in 0f..1f || it.gazeY !in 0f..1f ||
-                    it.targetX !in 0f..1f || it.targetY !in 0f..1f
-            }) return null
+            !it.gazeX.isFinite() || !it.gazeY.isFinite() ||
+                !it.targetX.isFinite() || !it.targetY.isFinite() ||
+                !it.headYaw.isFinite() || !it.headPitch.isFinite() ||
+                it.gazeX !in 0f..1f || it.gazeY !in 0f..1f ||
+                it.targetX !in 0f..1f || it.targetY !in 0f..1f
+        }) return null
         val rangeX = samples.maxOf { it.gazeX } - samples.minOf { it.gazeX }
         val rangeY = samples.maxOf { it.gazeY } - samples.minOf { it.gazeY }
         if (rangeX < 0.025f || rangeY < 0.025f) return null
 
+        if (samples.size >= 12) fitRobust(samples, 8, MAX_QUADRATIC_RMS_ERROR)?.let { return it }
         return fitRobust(samples, 6, MAX_QUADRATIC_RMS_ERROR)
             ?: fitRobust(samples, 3, MAX_AFFINE_RMS_ERROR)
     }
 
-    private fun fitRobust(
-        samples: List<CalibrationSample>,
-        featureCount: Int,
-        maxRmsError: Double
-    ): CalibrationCoefficients? {
+    private fun fitRobust(samples: List<CalibrationSample>, featureCount: Int, maxRmsError: Double): CalibrationCoefficients? {
         val weights = DoubleArray(samples.size) { 1.0 }
         var model: CalibrationCoefficients? = null
-
         repeat(ROBUST_ITERATIONS) {
             model = solveWeighted(samples, weights, featureCount) ?: return null
             val residuals = samples.map { sample ->
-                val predicted = model!!.map(sample.gazeX, sample.gazeY)
+                val predicted = model!!.map(sample.gazeX, sample.gazeY, sample.headYaw, sample.headPitch)
                 val dx = (predicted.first - sample.targetX).toDouble()
                 val dy = (predicted.second - sample.targetY).toDouble()
                 sqrt(dx * dx + dy * dy)
             }
             val sorted = residuals.sorted()
-            val median = if (sorted.size % 2 == 0) {
-                (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) * 0.5
-            } else sorted[sorted.size / 2]
-            val robustScale = maxOf(0.012, median * 1.4826)
-            val huberLimit = 1.5 * robustScale
+            val median = if (sorted.size % 2 == 0) (sorted[sorted.size / 2 - 1] + sorted[sorted.size / 2]) * 0.5 else sorted[sorted.size / 2]
+            val huberLimit = 1.5 * maxOf(0.012, median * 1.4826)
             for (i in residuals.indices) {
                 val error = residuals[i]
-                weights[i] = if (error <= huberLimit || error <= 1e-9) 1.0
-                    else (huberLimit / error).coerceIn(0.02, 1.0)
+                weights[i] = if (error <= huberLimit || error <= 1e-9) 1.0 else (huberLimit / error).coerceIn(0.02, 1.0)
             }
         }
-
         val finalModel = solveWeighted(samples, weights, featureCount) ?: model ?: return null
         val residuals = samples.map { sample ->
-            val predicted = finalModel.map(sample.gazeX, sample.gazeY)
+            val predicted = finalModel.map(sample.gazeX, sample.gazeY, sample.headYaw, sample.headPitch)
             val dx = (predicted.first - sample.targetX).toDouble()
             val dy = (predicted.second - sample.targetY).toDouble()
             sqrt(dx * dx + dy * dy)
         }
-        val inlierLimit = maxOf(0.075, (residuals.sorted()[residuals.size / 2]) * 3.0)
-        val inliers = residuals.count { it <= inlierLimit }
-        if (inliers < maxOf(7, (samples.size * 0.70).toInt())) return null
-        val weightedSquaredError = residuals.indices.sumOf { i ->
-            weights[i] * residuals[i] * residuals[i]
-        }
-        val totalWeight = weights.sum().coerceAtLeast(1e-9)
-        val weightedRms = sqrt(weightedSquaredError / totalWeight)
+        val inlierLimit = maxOf(0.075, residuals.sorted()[residuals.size / 2] * 3.0)
+        if (residuals.count { it <= inlierLimit } < maxOf(7, (samples.size * 0.70).toInt())) return null
+        val weightedSquaredError = residuals.indices.sumOf { i -> weights[i] * residuals[i] * residuals[i] }
+        val weightedRms = sqrt(weightedSquaredError / weights.sum().coerceAtLeast(1e-9))
         if (!weightedRms.isFinite() || weightedRms > maxRmsError) return null
         return finalModel
     }
 
-    private fun solveWeighted(
-        samples: List<CalibrationSample>,
-        weights: DoubleArray,
-        featureCount: Int
-    ): CalibrationCoefficients? {
+    private fun solveWeighted(samples: List<CalibrationSample>, weights: DoubleArray, featureCount: Int): CalibrationCoefficients? {
         val matrix = Array(featureCount) { DoubleArray(featureCount) }
         val bx = DoubleArray(featureCount)
         val by = DoubleArray(featureCount)
         for (index in samples.indices) {
             val sample = samples[index]
             val weight = weights[index]
-            val f = CalibrationCoefficients.features(sample.gazeX.toDouble(), sample.gazeY.toDouble())
+            val f = CalibrationCoefficients.features(sample.gazeX.toDouble(), sample.gazeY.toDouble(), sample.headYaw.toDouble(), sample.headPitch.toDouble())
             for (r in 0 until featureCount) {
                 bx[r] += weight * f[r] * sample.targetX
                 by[r] += weight * f[r] * sample.targetY
@@ -120,9 +105,7 @@ object CalibrationSolver {
         for (i in 0 until featureCount) matrix[i][i] += RIDGE
         val shortX = solve(matrix, bx) ?: return null
         val shortY = solve(matrix, by) ?: return null
-        val x = DoubleArray(6) { if (it < featureCount) shortX[it] else 0.0 }
-        val y = DoubleArray(6) { if (it < featureCount) shortY[it] else 0.0 }
-        return CalibrationCoefficients(x, y)
+        return CalibrationCoefficients(DoubleArray(8) { if (it < featureCount) shortX[it] else 0.0 }, DoubleArray(8) { if (it < featureCount) shortY[it] else 0.0 })
     }
 
     private fun solve(source: Array<DoubleArray>, target: DoubleArray): DoubleArray? {
