@@ -35,6 +35,16 @@ class GazeEstimatorTest {
         assert(result.confidence > 0.5f)
     }
 
+    @Test fun independentEyeSignalsRemainAvailableForCalibration() {
+        val result = GazeEstimator.estimate(eye(0.42f, 0.48f), eye(0.46f, 0.52f))!!
+        assertEquals(0.42f, result.leftX, 0.02f)
+        assertEquals(0.48f, result.leftY, 0.02f)
+        assertEquals(0.46f, result.rightX, 0.02f)
+        assertEquals(0.52f, result.rightY, 0.02f)
+        assert(result.leftConfidence > 0f)
+        assert(result.rightConfidence > 0f)
+    }
+
     @Test fun closedEyesAreRejected() {
         assertNull(GazeEstimator.estimate(eye(aperture = 0.02f), eye(aperture = 0.02f)))
     }
