@@ -246,7 +246,7 @@ class MainActivity : AppCompatActivity() {
                 status.text = "İki göz için güvenilir kalibrasyon modeli oluşturulamadı. Kalibrasyonu yeniden dene."
             }
         } else {
-            calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/12)"
+            calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/${targets.size})"
             status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/${targets.size} hedefine bak."
             placeTarget()
         }
