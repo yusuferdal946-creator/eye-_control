@@ -69,7 +69,7 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Android üretici pil yönetimi uzun süreli kamera hizmetini kısıtlayabilir.
 - Android 16 / Infinix cihazında gerçek cihaz testi henüz yapılmadı. Kaynak incelemesi ve birim testleri gerçek cihaz testinin yerine geçmez.
 
-## 0.5.0 gaze estimation
+## 0.5.1 gaze estimation
 
 - Uses MediaPipe Face Landmarker iris and eyelid landmarks in its normalized 3D face coordinate space.
 - Projects iris movement onto each eye's local horizontal and vertical axes, so head roll and camera framing have less influence than raw image X/Y ratios.
@@ -78,3 +78,13 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 - Keeps processing on-device after the bundled Face Landmarker model is installed; no conversational AI model or network request is used during tracking.
 
 **Accuracy note:** this is a camera-only, monocular RGB estimate using MediaPipe's predicted 3D landmarks, not a dedicated depth sensor or medical-grade eye tracker. Lighting, glasses reflections, camera placement, head movement, and individual eye geometry still affect accuracy. Recalibrate while wearing the glasses and keep the phone in a fixed position.
+
+
+## 0.5.1 estimator refinement
+
+- Uses an orthonormal per-eye coordinate frame (Gram-Schmidt) derived from eye corners and eyelids.
+- Estimates iris offset relative to the eye center in 3D, reducing sensitivity to head roll.
+- Combines both eyes with disagreement-based confidence and adapts cursor smoothing to frame confidence.
+- Adds synthetic head-roll invariance tests.
+
+Synthetic tests verify geometry only; actual gaze accuracy still requires calibration and testing on the target phone.

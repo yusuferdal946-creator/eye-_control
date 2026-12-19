@@ -3,6 +3,8 @@ package com.eyecontrol.app
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import kotlin.math.cos
+import kotlin.math.sin
 
 class GazeEstimatorTest {
     private fun eye(irisX: Float = 0.5f, irisY: Float = 0.5f, aperture: Float = 0.25f) =
@@ -13,6 +15,18 @@ class GazeEstimatorTest {
             GazePoint3D(0.5f, 0.5f - aperture / 2f, 0.01f),
             GazePoint3D(0.5f, 0.5f + aperture / 2f, 0.01f)
         )
+
+    private fun rotate(point: GazePoint3D, angle: Float): GazePoint3D {
+        val c = cos(angle); val s = sin(angle)
+        val x = point.x - 0.5f; val y = point.y - 0.5f
+        return GazePoint3D(0.5f + x*c - y*s, 0.5f + x*s + y*c, point.z)
+    }
+
+    private fun rotateEye(eye: EyeLandmarks3D, angle: Float) = EyeLandmarks3D(
+        rotate(eye.iris, angle), rotate(eye.outerCorner, angle),
+        rotate(eye.innerCorner, angle), rotate(eye.upperLid, angle),
+        rotate(eye.lowerLid, angle)
+    )
 
     @Test fun binocularEstimateUsesBothEyes() {
         val result = GazeEstimator.estimate(eye(0.42f, 0.48f), eye(0.46f, 0.52f))!!
@@ -36,15 +50,21 @@ class GazeEstimatorTest {
         assert(result.confidence < 0.5f)
     }
 
-    @Test fun local3dProjectionHandlesDepthAxis() {
-        val left = EyeLandmarks3D(
+    @Test fun orthonormalEyeFrameIsInvariantToHeadRoll() {
+        val base = eye(0.43f, 0.56f)
+        val rolled = rotateEye(base, 0.7f)
+        val result = GazeEstimator.estimate(rolled, rolled)!!
+        assertEquals(0.43f, result.x, 0.025f)
+        assertEquals(0.56f, result.y, 0.025f)
+    }
+
+    @Test fun depthCoordinatesParticipateInEyeProjection() {
+        val a = EyeLandmarks3D(
             GazePoint3D(0.5f, 0.5f, 0.03f),
-            GazePoint3D(0f, 0.5f, 0f),
-            GazePoint3D(1f, 0.5f, 0f),
-            GazePoint3D(0.5f, 0.4f, 0f),
-            GazePoint3D(0.5f, 0.6f, 0f)
+            GazePoint3D(0f, 0.5f, 0f), GazePoint3D(1f, 0.5f, 0f),
+            GazePoint3D(0.5f, 0.4f, 0f), GazePoint3D(0.5f, 0.6f, 0f)
         )
-        val result = GazeEstimator.estimate(left, left)!!
+        val result = GazeEstimator.estimate(a, a)!!
         assertEquals(0.5f, result.x, 0.01f)
         assertEquals(0.5f, result.y, 0.01f)
     }

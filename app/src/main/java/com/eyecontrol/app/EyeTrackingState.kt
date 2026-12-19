@@ -58,8 +58,11 @@ object EyeTrackingState {
             ?: ((0.5f + (x - 0.5f) * 0.65f) to (0.5f + (y - 0.5f) * 0.65f))
         val targetX = mapped.first.coerceIn(0.015f, 0.985f)
         val targetY = mapped.second.coerceIn(0.015f, 0.985f)
-        smoothedX += (targetX - smoothedX) * smoothing
-        smoothedY += (targetY - smoothedY) * smoothing
+        // Lower-confidence frames move the cursor more cautiously; reliable
+        // frames retain the configured responsiveness.
+        val adaptiveSmoothing = (smoothing * (0.35f + gazeConfidence * 0.65f)).coerceIn(0.04f, 0.9f)
+        smoothedX += (targetX - smoothedX) * adaptiveSmoothing
+        smoothedY += (targetY - smoothedY) * adaptiveSmoothing
         screenPoint = PointF(smoothedX, smoothedY)
         faceDetected = true
     }
