@@ -32,6 +32,12 @@ object EyeTrackingState {
     private val rightTemporal = GazeTemporalFilter(3)
     private val oneEuroX = OneEuroGazeFilter()
     private val oneEuroY = OneEuroGazeFilter()
+    // Each eye gets its own adaptive filter. Filtering only the binocular
+    // average left the actual per-eye calibration inputs comparatively noisy.
+    private val leftOneEuroX = OneEuroGazeFilter()
+    private val leftOneEuroY = OneEuroGazeFilter()
+    private val rightOneEuroX = OneEuroGazeFilter()
+    private val rightOneEuroY = OneEuroGazeFilter()
     private val leftSamples = mutableListOf<CalibrationSample>()
     private val rightSamples = mutableListOf<CalibrationSample>()
     private var leftCoefficients: CalibrationCoefficients? = null
@@ -81,15 +87,25 @@ object EyeTrackingState {
         val confidence = estimate.confidence * poseConfidence
         if (!confidence.isFinite() || confidence < 0.16f) return
         val timestamp = System.nanoTime() / 1_000_000L
-        val left = if (estimate.leftConfidence >= 0.16f) {
+        val leftMedian = if (estimate.leftConfidence >= 0.16f) {
             leftTemporal.filter(estimate.leftX, estimate.leftY, estimate.leftConfidence * poseConfidence)
         } else null
-        val right = if (estimate.rightConfidence >= 0.16f) {
+        val rightMedian = if (estimate.rightConfidence >= 0.16f) {
             rightTemporal.filter(estimate.rightX, estimate.rightY, estimate.rightConfidence * poseConfidence)
         } else null
         val fused = fusedTemporal.filter(estimate.x, estimate.y, confidence) ?: return
         val x = oneEuroX.filter(fused.x, timestamp, fused.confidence, smoothing) ?: return
         val y = oneEuroY.filter(fused.y, timestamp, fused.confidence, smoothing) ?: return
+        val left = leftMedian?.let {
+            val lx = leftOneEuroX.filter(it.x, timestamp, it.confidence, smoothing)
+            val ly = leftOneEuroY.filter(it.y, timestamp, it.confidence, smoothing)
+            if (lx != null && ly != null) FilteredGaze(lx, ly, it.confidence) else null
+        }
+        val right = rightMedian?.let {
+            val rx = rightOneEuroX.filter(it.x, timestamp, it.confidence, smoothing)
+            val ry = rightOneEuroY.filter(it.y, timestamp, it.confidence, smoothing)
+            if (rx != null && ry != null) FilteredGaze(rx, ry, it.confidence) else null
+        }
         gazeConfidence = fused.confidence
         rawGaze = PointF(x, y)
 
@@ -137,6 +153,10 @@ object EyeTrackingState {
         rightTemporal.clear()
         oneEuroX.clear()
         oneEuroY.clear()
+        leftOneEuroX.clear()
+        leftOneEuroY.clear()
+        rightOneEuroX.clear()
+        rightOneEuroY.clear()
     }
 
     @Synchronized fun isGazeStable(): Boolean = stableAverage() != null
@@ -195,6 +215,10 @@ object EyeTrackingState {
         rightTemporal.clear()
         oneEuroX.clear()
         oneEuroY.clear()
+        leftOneEuroX.clear()
+        leftOneEuroY.clear()
+        rightOneEuroX.clear()
+        rightOneEuroY.clear()
         leftCoefficients = null
         rightCoefficients = null
         calibrated = false
