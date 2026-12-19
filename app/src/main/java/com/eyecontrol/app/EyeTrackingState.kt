@@ -3,6 +3,7 @@ package com.eyecontrol.app
 import android.content.Context
 import android.graphics.PointF
 
+/** Thread-safe gaze state shared by the camera analyzer, calibration UI and overlay. */
 object EyeTrackingState {
     @Volatile var rawGaze: PointF? = null
     @Volatile var screenPoint: PointF = PointF(0.5f, 0.5f)
@@ -10,7 +11,6 @@ object EyeTrackingState {
     @Volatile var lastError: String? = null
     @Volatile var calibrated: Boolean = false
         private set
-
     private val recent = ArrayDeque<PointF>()
     private val samples = mutableListOf<CalibrationSample>()
     private var coefficients: CalibrationCoefficients? = null
@@ -19,6 +19,9 @@ object EyeTrackingState {
     @Volatile private var smoothedY = 0.5f
     private const val PREFS = "eye_control_private"
     private const val MAX_RECENT = 45
+    private const val STABILITY_WINDOW = 30
+    private const val MIN_STABILITY_SAMPLES = 18
+    private const val MAX_AXIS_VARIANCE = 0.0016f
 
     @Synchronized fun initialize(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -28,6 +31,9 @@ object EyeTrackingState {
             val y = DoubleArray(6) { prefs.getFloat("y_$it", 0f).toDouble() }
             coefficients = CalibrationCoefficients(x, y)
             calibrated = true
+        } else {
+            coefficients = null
+            calibrated = false
         }
     }
 
@@ -51,10 +57,19 @@ object EyeTrackingState {
         faceDetected = true
     }
 
-    @Synchronized fun recentAverage(minSamples: Int = 8): PointF? {
-        if (recent.size < minSamples) return null
-        val values = recent.takeLast(minOf(24, recent.size))
-        return PointF(values.map { it.x }.average().toFloat(), values.map { it.y }.average().toFloat())
+    /** Discard all frames from the previous calibration target. */
+    @Synchronized fun beginCalibrationPoint() { recent.clear() }
+    @Synchronized fun isGazeStable(): Boolean = stableAverage() != null
+
+    @Synchronized private fun stableAverage(): PointF? {
+        if (recent.size < MIN_STABILITY_SAMPLES) return null
+        val values = recent.takeLast(minOf(STABILITY_WINDOW, recent.size))
+        val meanX = values.map { it.x }.average().toFloat()
+        val meanY = values.map { it.y }.average().toFloat()
+        val varianceX = values.map { (it.x - meanX) * (it.x - meanX) }.average().toFloat()
+        val varianceY = values.map { (it.y - meanY) * (it.y - meanY) }.average().toFloat()
+        if (varianceX > MAX_AXIS_VARIANCE || varianceY > MAX_AXIS_VARIANCE) return null
+        return PointF(meanX, meanY)
     }
 
     @Synchronized fun resetCalibration(context: Context? = null) {
@@ -62,14 +77,23 @@ object EyeTrackingState {
         recent.clear()
         coefficients = null
         calibrated = false
-        context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putBoolean("calibrated", false)?.apply()
+        smoothedX = 0.5f
+        smoothedY = 0.5f
+        screenPoint = PointF(0.5f, 0.5f)
+        context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()
+            ?.putBoolean("calibrated", false)?.apply()
     }
 
     @Synchronized fun addCalibrationPoint(targetX: Float, targetY: Float): Boolean {
-        val gaze = recentAverage() ?: return false
+        val gaze = stableAverage() ?: return false
+        if (!targetX.isFinite() || !targetY.isFinite()) return false
         samples.add(CalibrationSample(gaze.x, gaze.y, targetX, targetY))
         if (samples.size >= 9) {
-            val fit = CalibrationSolver.fit(samples) ?: return false
+            val fit = CalibrationSolver.fit(samples)
+            if (fit == null) {
+                samples.removeAt(samples.lastIndex)
+                return false
+            }
             coefficients = fit
             calibrated = true
         }
@@ -79,8 +103,7 @@ object EyeTrackingState {
     @Synchronized fun saveCalibration(context: Context) {
         val model = coefficients ?: return
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("calibrated", calibrated)
-            .putFloat("smoothing", smoothing)
+            .putBoolean("calibrated", calibrated).putFloat("smoothing", smoothing)
         for (i in 0 until 6) {
             editor.putFloat("x_$i", model.x[i].toFloat())
             editor.putFloat("y_$i", model.y[i].toFloat())

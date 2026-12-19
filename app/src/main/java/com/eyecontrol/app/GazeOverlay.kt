@@ -6,15 +6,12 @@ import android.graphics.PixelFormat
 import android.graphics.PointF
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.ImageView
 
-/**
- * All Android View and WindowManager operations are serialized onto the main
- * thread. CameraX delivers frames on a worker thread, which must never create
- * or mutate the cursor view directly.
- */
+/** Overlay cursor. All View and WindowManager operations run on the main thread. */
 class GazeOverlay(private val context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -50,12 +47,9 @@ class GazeOverlay(private val context: Context) {
         params.width = size
         params.height = size
         cursor.imageTintList = ColorStateList.valueOf(CursorConfig.color(context))
-        if (added) {
-            try {
-                windowManager.updateViewLayout(cursor, params)
-            } catch (e: Exception) {
-                EyeTrackingState.lastError = "İmleç görünümü güncellenemedi: ${e.message ?: "WindowManager hatası"}"
-            }
+        if (added) try { windowManager.updateViewLayout(cursor, params) }
+        catch (e: Exception) {
+            EyeTrackingState.lastError = "İmleç görünümü güncellenemedi: ${e.message ?: "WindowManager hatası"}"
         }
     }
 
@@ -76,21 +70,22 @@ class GazeOverlay(private val context: Context) {
     }
 
     fun update(point: PointF) {
-        val safePoint = PointF(point.x, point.y)
+        val safePoint = PointF(point.x.coerceIn(0f, 1f), point.y.coerceIn(0f, 1f))
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post { update(safePoint) }
             return
         }
         if (!added) return
-        val metrics = context.resources.displayMetrics
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealMetrics(metrics)
         val size = params.width
         params.x = (safePoint.x * metrics.widthPixels - size / 2).toInt()
             .coerceIn(0, (metrics.widthPixels - size).coerceAtLeast(0))
         params.y = (safePoint.y * metrics.heightPixels - size / 2).toInt()
             .coerceIn(0, (metrics.heightPixels - size).coerceAtLeast(0))
-        try {
-            windowManager.updateViewLayout(cursor, params)
-        } catch (e: Exception) {
+        try { windowManager.updateViewLayout(cursor, params) }
+        catch (e: Exception) {
             EyeTrackingState.lastError = "İmleç konumu güncellenemedi: ${e.message ?: "WindowManager hatası"}"
         }
     }
@@ -101,13 +96,10 @@ class GazeOverlay(private val context: Context) {
             return
         }
         if (!added) return
-        try {
-            windowManager.removeView(cursor)
-        } catch (e: Exception) {
+        try { windowManager.removeView(cursor) }
+        catch (e: Exception) {
             EyeTrackingState.lastError = "İmleç kaldırılamadı: ${e.message ?: "WindowManager hatası"}"
-        } finally {
-            added = false
-        }
+        } finally { added = false }
     }
 
     private fun dp(value: Int) = (value * context.resources.displayMetrics.density).toInt()

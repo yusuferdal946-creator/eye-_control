@@ -183,19 +183,31 @@ class MainActivity : AppCompatActivity() {
         if (!calibrating || calibrationIndex !in targets.indices) return
         val (x, y) = targets[calibrationIndex]
         rootFrame.post {
-            val w = rootFrame.width
-            val h = rootFrame.height
             val size = dp(30)
-            target.x = x * w - size / 2f
-            target.y = y * h - size / 2f
+            target.x = x * rootFrame.width - size / 2f
+            target.y = y * rootFrame.height - size / 2f
+            target.post { EyeTrackingState.beginCalibrationPoint() }
         }
     }
 
     private fun captureCalibrationPoint() {
-        val (x, y) = targets[calibrationIndex]
-        EyeTrackingState.addCalibrationPoint(x, y)
-        if (EyeTrackingState.calibrationCount() <= calibrationIndex) {
-            status.text = "Yeterli göz verisi henüz toplanmadı. Sarı hedefe sabit bakıp tekrar dene."
+        if (!EyeTrackingState.isGazeStable()) {
+            status.text = "Göz verisi henüz sabit değil. Hedefe bakmaya devam et ve tekrar dene."
+            return
+        }
+        // Measure in physical display coordinates, including system bars.
+        val location = IntArray(2)
+        target.getLocationOnScreen(location)
+        val metrics = android.util.DisplayMetrics()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as android.view.WindowManager)
+            .defaultDisplay.getRealMetrics(metrics)
+        val targetX = ((location[0] + target.width / 2f) / metrics.widthPixels)
+            .coerceIn(0.015f, 0.985f)
+        val targetY = ((location[1] + target.height / 2f) / metrics.heightPixels)
+            .coerceIn(0.015f, 0.985f)
+        if (!EyeTrackingState.addCalibrationPoint(targetX, targetY)) {
+            status.text = "Ölçüm kararlı veya tutarlı değil. Telefonu sabit tutup hedefe tekrar bak."
             return
         }
         calibrationIndex++
@@ -215,7 +227,7 @@ class MainActivity : AppCompatActivity() {
             }
         } else {
             calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/9)"
-            status.text = "Sarı hedefe bakmaya devam et. Sonraki nokta ${calibrationIndex + 1}/9."
+            status.text = "Nokta kaydedildi. Şimdi ${calibrationIndex + 1}/9 hedefine bak."
             placeTarget()
         }
     }

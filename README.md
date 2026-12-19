@@ -1,4 +1,4 @@
-# EYE CONTROL Android 0.3.1
+# EYE CONTROL Android 0.4.0
 
 Bağımsız Android göz takip prototipi. NEXORA'dan bağımsızdır.
 
@@ -6,7 +6,9 @@ Bağımsız Android göz takip prototipi. NEXORA'dan bağımsızdır.
 
 - Ön kamera ve MediaPipe Face Landmarker ile cihaz üzerinde yüz/iris noktası algılama.
 - 5 yerine **9 hedefli kalibrasyon**. Hedefler uygulama ekranında görünür.
-- Her hedefte son görüntülerden ortalama göz koordinatı alınır.
+- Her hedefte önceki hedefin görüntü örnekleri temizlenir; yeni örnekler yalnızca kararlı göz verisinden alınır.
+- Kalibrasyon hedefleri gerçek ekran koordinatlarından ölçülür; sistem çubuklarından kaynaklanan kaymalar azaltılır.
+- Normalize edilmiş kalibrasyon modeli ve hata kontrolü kullanılır.
 - Dokuz noktadan iki boyutlu ikinci derece polinom eşlemesi hesaplanır.
 - Kalibrasyon katsayıları ve yumuşatma ayarı cihazda saklanır.
 - İmleç, şeffaf PNG halka olarak çizilir: iç alan %95, kenar %65 saydamdır.
@@ -63,6 +65,6 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 
 - Bu, iPhone'un sistem düzeyindeki göz takibiyle aynı doğrulukta olduğu iddia edilen bir ürün değildir. Tek ön kamera ve iris oranlarıyla çalışan deneysel bir tahmindir.
 - Gözlük camı yansıması, çerçeve, ortam ışığı, kamera açısı ve baş hareketi doğruluğu etkiler.
-- Dokuz noktalı kalibrasyon ve yumuşatma ilk sürüme göre iyileştirmedir; gerçek doğruluk ancak cihaz üzerinde ölçülebilir.
+- Dokuz noktalı kalibrasyon, kararlılık kontrolü ve ekran koordinatı eşlemesi iyileştirilmiştir; gerçek doğruluk ancak cihaz üzerinde ölçülebilir.
 - Android üretici pil yönetimi uzun süreli kamera hizmetini kısıtlayabilir.
 - Android 16 / Infinix cihazında gerçek cihaz testi henüz yapılmadı. Kaynak incelemesi ve birim testleri gerçek cihaz testinin yerine geçmez.
