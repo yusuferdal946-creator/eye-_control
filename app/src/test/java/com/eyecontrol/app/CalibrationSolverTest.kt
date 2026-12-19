@@ -96,6 +96,38 @@ class CalibrationSolverTest {
         assertEquals(neutral.second, unsupportedPose.second, 0.001f)
     }
 
+    @Test fun fourCardinalHeadPoseCapturesDoNotEnablePoseRegression() {
+        val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
+        val ys = listOf(0.15f, 0.50f, 0.85f)
+        val samples = buildList {
+            for (y in ys) for (x in xs) add(CalibrationSample(x, y, x, y))
+            add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.5f, -0.20f, 0f))
+            add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.5f, 0.20f, 0f))
+            add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.5f, 0f, -0.20f))
+            add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.5f, 0f, 0.20f))
+        }
+        val model = CalibrationSolver.fit(samples)!!
+        assertEquals(0.0, model.x[6], 1e-9)
+        assertEquals(0.0, model.y[7], 1e-9)
+    }
+
+    @Test fun eightBalancedHeadPoseCapturesCanEnablePoseRegression() {
+        val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
+        val ys = listOf(0.15f, 0.50f, 0.85f)
+        val samples = buildList {
+            for (y in ys) for (x in xs) add(CalibrationSample(x, y, x, y))
+            repeat(2) {
+                add(CalibrationSample(0.5f, 0.5f, 0.476f, 0.5f, -0.20f, 0f))
+                add(CalibrationSample(0.5f, 0.5f, 0.524f, 0.5f, 0.20f, 0f))
+                add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.48f, 0f, -0.20f))
+                add(CalibrationSample(0.5f, 0.5f, 0.5f, 0.52f, 0f, 0.20f))
+            }
+        }
+        val model = CalibrationSolver.fit(samples)!!
+        assert(kotlin.math.abs(model.x[6]) > 0.01)
+        assert(kotlin.math.abs(model.y[7]) > 0.01)
+    }
+
     @Test fun normalizedQuadraticFeaturesMapCurvedCalibration() {
         val coords = listOf(0.12f, 0.50f, 0.88f)
         val samples = buildList {
