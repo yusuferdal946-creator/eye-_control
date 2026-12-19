@@ -145,6 +145,9 @@ object EyeTrackingState {
                 // Keep valid captures and gather more geometry instead of
                 // trapping the user on point 9 because one sample was noisy.
                 lastCalibrationFailure = "Ölçüm modeli henüz oturmadı. Ek kalibrasyon noktalarına devam et."
+            } else if (coefficients != null) {
+                // Preserve the last valid fit if an additional point is noisy.
+                lastCalibrationFailure = "Son ek nokta tutarsızdı; önceki güvenilir kalibrasyon korundu."
             } else {
                 samples.removeAt(samples.lastIndex)
                 lastCalibrationFailure = "12 nokta sonunda güvenilir model oluşmadı. Kalibrasyonu yeniden dene."
