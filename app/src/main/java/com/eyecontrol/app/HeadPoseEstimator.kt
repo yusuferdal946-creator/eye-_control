@@ -32,10 +32,19 @@ object HeadPoseEstimator {
         val eyeMidX = (leftEye.x + rightEye.x) * 0.5f
         val eyeMidY = (leftEye.y + rightEye.y) * 0.5f
         val mouthMidX = (leftMouth.x + rightMouth.x) * 0.5f
-        // Nose displacement relative to eye width/face height is a stable,
-        // inexpensive proxy for yaw and pitch across camera resolutions.
-        val yaw = ((nose.x - eyeMidX) * 0.75f + (mouthMidX - eyeMidX) * 0.25f) / eyeDistance
-        val pitch = (nose.y - eyeMidY) / faceHeight
+        val axisX = eyeDx / eyeDistance
+        val axisY = eyeDy / eyeDistance
+        // Project facial landmarks onto the eye-line coordinate system so
+        // ordinary head roll does not masquerade as yaw or pitch.
+        val noseAlongEyeLine = (nose.x - eyeMidX) * axisX + (nose.y - eyeMidY) * axisY
+        val mouthAlongEyeLine = (mouthMidX - eyeMidX) * axisX +
+            (((leftMouth.y + rightMouth.y) * 0.5f) - eyeMidY) * axisY
+        val yaw2d = (noseAlongEyeLine * 0.75f + mouthAlongEyeLine * 0.25f) / eyeDistance
+        // MediaPipe's relative landmark depth provides a second, independent
+        // yaw cue when one side of the face moves closer to the camera.
+        val depthYaw = (rightEye.z - leftEye.z) / eyeDistance
+        val yaw = yaw2d * 0.72f + depthYaw * 0.28f
+        val pitch = ((nose.x - eyeMidX) * -axisY + (nose.y - eyeMidY) * axisX) / faceHeight
         val roll = atan2(eyeDy, eyeDx)
         if (!yaw.isFinite() || !pitch.isFinite() || !roll.isFinite() || !mouthMidX.isFinite()) return null
         return FacePose(yaw, pitch, roll)
