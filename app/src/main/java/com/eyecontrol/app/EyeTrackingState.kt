@@ -18,6 +18,7 @@ object EyeTrackingState {
     @Volatile private var smoothedX = 0.5f
     @Volatile private var smoothedY = 0.5f
     private const val PREFS = "eye_control_private"
+    private const val CALIBRATION_VERSION = 2
     private const val MAX_RECENT = 45
     private const val STABILITY_WINDOW = 30
     private const val MIN_STABILITY_SAMPLES = 18
@@ -26,7 +27,9 @@ object EyeTrackingState {
     @Synchronized fun initialize(context: Context) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         smoothing = prefs.getFloat("smoothing", 0.28f).coerceIn(0.08f, 0.9f)
-        if (prefs.getBoolean("calibrated", false)) {
+        // 0.4.0 uses normalized polynomial features; legacy coefficients use a different basis.
+        val compatibleCalibration = prefs.getInt("calibration_version", 0) == CALIBRATION_VERSION
+        if (compatibleCalibration && prefs.getBoolean("calibrated", false)) {
             val x = DoubleArray(6) { prefs.getFloat("x_$it", 0f).toDouble() }
             val y = DoubleArray(6) { prefs.getFloat("y_$it", 0f).toDouble() }
             coefficients = CalibrationCoefficients(x, y)
@@ -34,6 +37,8 @@ object EyeTrackingState {
         } else {
             coefficients = null
             calibrated = false
+            prefs.edit().putBoolean("calibrated", false)
+                .putInt("calibration_version", CALIBRATION_VERSION).apply()
         }
     }
 
@@ -103,7 +108,9 @@ object EyeTrackingState {
     @Synchronized fun saveCalibration(context: Context) {
         val model = coefficients ?: return
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putBoolean("calibrated", calibrated).putFloat("smoothing", smoothing)
+            .putBoolean("calibrated", calibrated)
+            .putInt("calibration_version", CALIBRATION_VERSION)
+            .putFloat("smoothing", smoothing)
         for (i in 0 until 6) {
             editor.putFloat("x_$i", model.x[i].toFloat())
             editor.putFloat("y_$i", model.y[i].toFloat())
