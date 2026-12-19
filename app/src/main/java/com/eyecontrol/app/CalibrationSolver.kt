@@ -49,7 +49,14 @@ object CalibrationSolver {
         val rangeY = samples.maxOf { it.gazeY } - samples.minOf { it.gazeY }
         if (rangeX < 0.025f || rangeY < 0.025f) return null
 
-        if (samples.size >= 12) fitRobust(samples, 8, MAX_QUADRATIC_RMS_ERROR)?.let { return it }
+        val yawRange = samples.maxOf { it.headYaw } - samples.minOf { it.headYaw }
+        val pitchRange = samples.maxOf { it.headPitch } - samples.minOf { it.headPitch }
+        // Do not fit head-motion coefficients when the calibration did not
+        // actually sample enough head movement. Otherwise ridge regularization
+        // can hide an under-constrained model and produce unstable extrapolation.
+        if (samples.size >= 12 && yawRange >= 0.035f && pitchRange >= 0.035f) {
+            fitRobust(samples, 8, MAX_QUADRATIC_RMS_ERROR)?.let { return it }
+        }
         return fitRobust(samples, 6, MAX_QUADRATIC_RMS_ERROR)
             ?: fitRobust(samples, 3, MAX_AFFINE_RMS_ERROR)
     }
