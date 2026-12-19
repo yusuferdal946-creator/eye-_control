@@ -39,7 +39,13 @@ class GazeOverlay(private val context: Context) {
     fun show() {
         if (added) return
         refreshAppearance()
-        try { windowManager.addView(cursor, params); added = true } catch (_: Exception) { }
+        try {
+            windowManager.addView(cursor, params)
+            added = true
+            EyeTrackingState.lastError = null
+        } catch (e: Exception) {
+            EyeTrackingState.lastError = "İmleç ekrana eklenemedi: ${e.message ?: "WindowManager hatası"}"
+        }
     }
 
     fun update(point: PointF) {
