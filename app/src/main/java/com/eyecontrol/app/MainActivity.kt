@@ -287,10 +287,16 @@ class MainActivity : AppCompatActivity() {
             calibrationButton.setOnClickListener { beginCalibration() }
             tracking = true
             trackingButton.text = "Takibi durdur"
-            status.text = if (average != null) {
-                "Kalibrasyon doğrulandı. Ortalama konum hatası: %.1f%%. Göz takibi açık.".format(average * 100f)
-            } else {
-                "Kalibrasyon doğrulandı. Göz takibi açık."
+            val maximum = EyeTrackingState.maximumValidationError()
+            status.text = when {
+                average == null || maximum == null ->
+                    "Doğrulama ölçümü tamamlanamadı. Kalibrasyonu yeniden yap."
+                EyeTrackingState.isValidationAccurate() ->
+                    "Kalibrasyon doğrulandı. Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Göz takibi açık."
+                        .format(average * 100f, maximum * 100f)
+                else ->
+                    "Kalibrasyon ölçüldü ancak doğruluk yetersiz. Ortalama hata: %.1f%%, en yüksek hata: %.1f%%. Daha iyi sonuç için yeniden kalibre et."
+                        .format(average * 100f, maximum * 100f)
             }
         } else {
             calibrationButton.text = "Doğrulama noktasını ölç (${validationIndex + 1}/5)"
