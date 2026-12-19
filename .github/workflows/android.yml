@@ -24,7 +24,7 @@ jobs:
       - name: Accept Android SDK licenses and install SDK packages
         shell: bash
         run: |
-          set -euo pipefail
+          set -eu
           yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="${ANDROID_HOME}" --licenses
           "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --sdk_root="${ANDROID_HOME}" \
             "platform-tools" \
