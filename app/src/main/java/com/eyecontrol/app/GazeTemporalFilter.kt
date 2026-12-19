@@ -19,11 +19,17 @@ class GazeTemporalFilter(private val windowSize: Int = 5) {
             x !in 0f..1f || y !in 0f..1f || confidence < 0.16f) return null
         samples.addLast(Sample(x, y, confidence.coerceIn(0f, 1f)))
         while (samples.size > windowSize) samples.removeFirst()
-        val middle = samples.size / 2
+        fun median(values: List<Float>): Float {
+            val sorted = values.sorted()
+            val middle = sorted.size / 2
+            return if (sorted.size % 2 == 0) {
+                (sorted[middle - 1] + sorted[middle]) * 0.5f
+            } else sorted[middle]
+        }
         return FilteredGaze(
-            samples.map { it.x }.sorted()[middle],
-            samples.map { it.y }.sorted()[middle],
-            samples.map { it.confidence }.sorted()[middle]
+            median(samples.map { it.x }),
+            median(samples.map { it.y }),
+            median(samples.map { it.confidence })
         )
     }
 
