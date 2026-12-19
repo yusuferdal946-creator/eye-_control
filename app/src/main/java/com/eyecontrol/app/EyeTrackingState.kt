@@ -14,6 +14,8 @@ object EyeTrackingState {
         private set
     private val recent = ArrayDeque<PointF>()
     private val temporalFilter = GazeTemporalFilter()
+    private val oneEuroX = OneEuroGazeFilter()
+    private val oneEuroY = OneEuroGazeFilter()
     private val samples = mutableListOf<CalibrationSample>()
     private var coefficients: CalibrationCoefficients? = null
     @Volatile private var smoothing = 0.28f
@@ -51,8 +53,9 @@ object EyeTrackingState {
         if (!rawX.isFinite() || !rawY.isFinite() || !confidence.isFinite() || confidence < 0.16f) return
         gazeConfidence = confidence.coerceIn(0f, 1f)
         val filtered = temporalFilter.filter(rawX.coerceIn(0f, 1f), rawY.coerceIn(0f, 1f), confidence) ?: return
-        val x = filtered.x
-        val y = filtered.y
+        val timestamp = System.nanoTime() / 1_000_000L
+        val x = oneEuroX.filter(filtered.x, timestamp, filtered.confidence, smoothing) ?: return
+        val y = oneEuroY.filter(filtered.y, timestamp, filtered.confidence, smoothing) ?: return
         gazeConfidence = filtered.confidence
         rawGaze = PointF(x, y)
         recent.addLast(PointF(x, y))
@@ -63,15 +66,16 @@ object EyeTrackingState {
         val targetY = mapped.second.coerceIn(0.015f, 0.985f)
         // Lower-confidence frames move the cursor more cautiously; reliable
         // frames retain the configured responsiveness.
-        val adaptiveSmoothing = (smoothing * (0.35f + gazeConfidence * 0.65f)).coerceIn(0.04f, 0.9f)
-        smoothedX += (targetX - smoothedX) * adaptiveSmoothing
-        smoothedY += (targetY - smoothedY) * adaptiveSmoothing
+        // One Euro filtering already adapts smoothing to gaze velocity and confidence.
+        // Avoid stacking a second heavy low-pass filter, which would make the cursor lag.
+        smoothedX = targetX
+        smoothedY = targetY
         screenPoint = PointF(smoothedX, smoothedY)
         faceDetected = true
     }
 
     /** Discard all frames from the previous calibration target. */
-    @Synchronized fun beginCalibrationPoint() { recent.clear(); temporalFilter.clear() }
+    @Synchronized fun beginCalibrationPoint() { recent.clear(); temporalFilter.clear(); oneEuroX.clear(); oneEuroY.clear() }
     @Synchronized fun isGazeStable(): Boolean = stableAverage() != null
 
     @Synchronized private fun stableAverage(): PointF? {
@@ -89,6 +93,8 @@ object EyeTrackingState {
         samples.clear()
         recent.clear()
         temporalFilter.clear()
+        oneEuroX.clear()
+        oneEuroY.clear()
         coefficients = null
         calibrated = false
         smoothedX = 0.5f

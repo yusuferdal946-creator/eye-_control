@@ -1,4 +1,4 @@
-# EYE CONTROL Android 0.6.0
+# EYE CONTROL Android 0.7.0
 
 Bağımsız Android göz takip prototipi. NEXORA'dan bağımsızdır.
 
@@ -98,3 +98,14 @@ Synthetic tests verify geometry only; actual gaze accuracy still requires calibr
 - Adds unit tests for single-frame outlier suppression and sustained movement response.
 
 This improves cursor stability but does not turn a single RGB camera into a physical depth sensor. Gaze direction remains an estimate from MediaPipe face landmarks and requires calibration on the target phone.
+
+
+## 0.7.0 adaptive gaze stabilization
+
+- Adds a confidence-aware One Euro filter after the five-sample temporal median.
+- Keeps steady gaze points stable while allowing the filter cutoff to rise during faster intentional eye movements.
+- Reduces cursor responsiveness when landmark confidence is low, instead of allowing weak frames to pull the cursor abruptly.
+- Resets both filters between calibration targets and when calibration is reset.
+- Adds unit tests for smoothing, confidence behavior, invalid samples and filter reset.
+
+The L2CS-Net implementation in Gaze Control was reviewed as a possible optional engine. Its repository contains a roughly 95 MB external ONNX weights data file in addition to the model graph. That large model asset is not bundled in this release because its separate model-weight licensing and provenance have not been independently verified. The current build remains based on the bundled MediaPipe Face Landmarker model and on-device processing.
