@@ -109,8 +109,16 @@ object EyeTrackingState {
         val mapped = when {
             leftMapped != null && rightMapped != null -> {
                 val total = (leftQ + rightQ).coerceAtLeast(1e-4f)
-                ((leftMapped.first * leftQ + rightMapped.first * rightQ) / total) to
-                    ((leftMapped.second * leftQ + rightMapped.second * rightQ) / total)
+                val averageX = (leftMapped.first * leftQ + rightMapped.first * rightQ) / total
+                val averageY = (leftMapped.second * leftQ + rightMapped.second * rightQ) / total
+                val disagreement = kotlin.math.sqrt(
+                    (leftMapped.first - rightMapped.first) * (leftMapped.first - rightMapped.first) +
+                        (leftMapped.second - rightMapped.second) * (leftMapped.second - rightMapped.second)
+                )
+                val dominantWeight = ((disagreement - 0.10f) / 0.42f).coerceIn(0f, 0.78f)
+                val stronger = if (leftQ >= rightQ) leftMapped else rightMapped
+                (averageX * (1f - dominantWeight) + stronger.first * dominantWeight) to
+                    (averageY * (1f - dominantWeight) + stronger.second * dominantWeight)
             }
             leftMapped != null -> leftMapped
             rightMapped != null -> rightMapped
