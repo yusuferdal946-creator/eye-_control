@@ -38,7 +38,8 @@ class MainActivity : AppCompatActivity() {
     private val targets = listOf(
         0.14f to 0.18f, 0.38f to 0.18f, 0.62f to 0.18f, 0.86f to 0.18f,
         0.14f to 0.50f, 0.38f to 0.50f, 0.62f to 0.50f, 0.86f to 0.50f,
-        0.14f to 0.82f, 0.38f to 0.82f, 0.62f to 0.82f, 0.86f to 0.82f
+        0.14f to 0.82f, 0.38f to 0.82f, 0.62f to 0.82f, 0.86f to 0.82f,
+        0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f
     )
 
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -82,7 +83,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(10))
         }
         calibrationButton = Button(this).apply {
-            text = "12 noktalı kalibrasyonu başlat"
+            text = "16 adımlı kalibrasyonu başlat"
             setOnClickListener { beginCalibration() }
         }
         trackingButton = Button(this).apply {
@@ -180,13 +181,22 @@ class MainActivity : AppCompatActivity() {
         calibrating = true
         target.visibility = View.VISIBLE
         placeTarget()
-        calibrationButton.text = "Bu noktayı kaydet (1/12)"
+        calibrationButton.text = "Bu noktayı kaydet (1/16)"
         calibrationButton.setOnClickListener { captureCalibrationPoint() }
-        status.text = "Sarı hedefe yaklaşık 1 saniye bak, sonra kaydet. Model ilk 9 noktada oturmazsa ek noktalara devam eder."
+        status.text = "İlk 12 hedefte gözlerinle noktayı takip et. Son 4 adımda gözlerini merkezde tutup başını hafifçe hareket ettireceksin."
     }
 
     private fun placeTarget() {
         if (!calibrating || calibrationIndex !in targets.indices) return
+        if (calibrationIndex >= 12) {
+            val prompts = listOf(
+                "Gözlerini merkezdeki hedefte tut ve başını hafifçe sola çevir.",
+                "Gözlerini merkezdeki hedefte tut ve başını hafifçe sağa çevir.",
+                "Gözlerini merkezdeki hedefte tut ve başını hafifçe yukarı eğ.",
+                "Gözlerini merkezdeki hedefte tut ve başını hafifçe aşağı eğ."
+            )
+            status.text = prompts[calibrationIndex - 12] + " Başını zorlamadan doğal hareket ettir."
+        }
         val (x, y) = targets[calibrationIndex]
         rootFrame.post {
             val size = dp(30)
