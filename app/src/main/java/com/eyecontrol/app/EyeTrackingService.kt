@@ -112,12 +112,18 @@ class EyeTrackingService : LifecycleService() {
             )
             val points = result?.faceLandmarks()?.firstOrNull()
             if (points != null && points.size >= 478) {
-                val left = eyeRatio(points, 468, 33, 133, 159, 145)
-                val right = eyeRatio(points, 473, 263, 362, 386, 374)
-                EyeTrackingState.update((left.first + right.first) / 2f, (left.second + right.second) / 2f)
-                // Overlay zaten servis başlarken gösterilir; yüz algılandığında
-                // yalnızca konumunu güncelle.
-                overlay?.update(EyeTrackingState.screenPoint)
+                fun p(index: Int) = GazePoint3D(points[index].x(), points[index].y(), points[index].z())
+                val left = EyeLandmarks3D(p(468), p(33), p(133), p(159), p(145))
+                val right = EyeLandmarks3D(p(473), p(263), p(362), p(386), p(374))
+                val estimate = GazeEstimator.estimate(left, right)
+                if (estimate != null && estimate.confidence >= 0.16f) {
+                    EyeTrackingState.update(estimate.x, estimate.y, estimate.confidence)
+                    // Overlay is independent of the activity and remains visible
+                    // when the user switches to another app.
+                    overlay?.update(EyeTrackingState.screenPoint)
+                } else {
+                    EyeTrackingState.faceDetected = false
+                }
             } else {
                 // Yüz geçici olarak kaybolsa da imleci ekrandan kaldırma.
                 EyeTrackingState.faceDetected = false

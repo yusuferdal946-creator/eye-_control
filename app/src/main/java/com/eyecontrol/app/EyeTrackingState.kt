@@ -8,6 +8,7 @@ object EyeTrackingState {
     @Volatile var rawGaze: PointF? = null
     @Volatile var screenPoint: PointF = PointF(0.5f, 0.5f)
     @Volatile var faceDetected: Boolean = false
+    @Volatile var gazeConfidence: Float = 0f
     @Volatile var lastError: String? = null
     @Volatile var calibrated: Boolean = false
         private set
@@ -45,8 +46,9 @@ object EyeTrackingState {
     @Synchronized fun setSmoothing(value: Float) { smoothing = value.coerceIn(0.08f, 0.9f) }
     @Synchronized fun getSmoothing(): Float = smoothing
 
-    @Synchronized fun update(rawX: Float, rawY: Float) {
-        if (!rawX.isFinite() || !rawY.isFinite()) return
+    @Synchronized fun update(rawX: Float, rawY: Float, confidence: Float = 1f) {
+        if (!rawX.isFinite() || !rawY.isFinite() || !confidence.isFinite() || confidence < 0.16f) return
+        gazeConfidence = confidence.coerceIn(0f, 1f)
         val x = rawX.coerceIn(0f, 1f)
         val y = rawY.coerceIn(0f, 1f)
         rawGaze = PointF(x, y)
