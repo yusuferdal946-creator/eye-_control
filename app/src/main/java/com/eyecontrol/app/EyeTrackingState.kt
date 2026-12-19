@@ -275,19 +275,84 @@ object EyeTrackingState {
     }
 
     private val validationErrors = mutableListOf<Float>()
+    private val validationLeftSamples = mutableListOf<CalibrationSample>()
+    private val validationRightSamples = mutableListOf<CalibrationSample>()
 
-    @Synchronized fun resetValidation() { validationErrors.clear() }
+    @Synchronized fun resetValidation() {
+        validationErrors.clear()
+        validationLeftSamples.clear()
+        validationRightSamples.clear()
+    }
 
     /** Returns normalized screen-diagonal error for a stable, independent validation target. */
     @Synchronized fun recordValidationPoint(targetX: Float, targetY: Float): Float? {
         if (!calibrated || !targetX.isFinite() || !targetY.isFinite()) return null
-        if (stableAverage() == null) return null
+        val gaze = stableAverage() ?: return null
         val dx = screenPoint.x - targetX
         val dy = screenPoint.y - targetY
         val error = kotlin.math.sqrt(dx * dx + dy * dy)
         if (!error.isFinite()) return null
         validationErrors.add(error)
+        validationLeftSamples.add(
+            CalibrationSample(gaze.leftX, gaze.leftY, targetX, targetY, gaze.yaw, gaze.pitch)
+        )
+        validationRightSamples.add(
+            CalibrationSample(gaze.rightX, gaze.rightY, targetX, targetY, gaze.yaw, gaze.pitch)
+        )
         return error
+    }
+
+    /**
+     * Uses the five independent validation captures only when leave-one-out
+     * error improves. Each held-out point is predicted by a model that was not
+     * trained on that point, preventing simple in-sample overfitting.
+     */
+    @Synchronized fun refineCalibrationFromValidation(): Boolean {
+        if (validationLeftSamples.size < 5 || validationRightSamples.size < 5) return false
+        val oldLeft = leftCoefficients ?: return false
+        val oldRight = rightCoefficients ?: return false
+
+        fun heldOutError(
+            base: List<CalibrationSample>,
+            validation: List<CalibrationSample>
+        ): Double? {
+            var total = 0.0
+            for (heldOutIndex in validation.indices) {
+                val training = base + validation.filterIndexed { index, _ -> index != heldOutIndex }
+                val model = CalibrationSolver.fit(training) ?: return null
+                val sample = validation[heldOutIndex]
+                val predicted = model.map(sample.gazeX, sample.gazeY, sample.headYaw, sample.headPitch)
+                val dx = (predicted.first - sample.targetX).toDouble()
+                val dy = (predicted.second - sample.targetY).toDouble()
+                total += kotlin.math.sqrt(dx * dx + dy * dy)
+            }
+            return total / validation.size
+        }
+
+        fun baselineError(model: CalibrationCoefficients, validation: List<CalibrationSample>): Double =
+            validation.map { sample ->
+                val predicted = model.map(sample.gazeX, sample.gazeY, sample.headYaw, sample.headPitch)
+                val dx = (predicted.first - sample.targetX).toDouble()
+                val dy = (predicted.second - sample.targetY).toDouble()
+                kotlin.math.sqrt(dx * dx + dy * dy)
+            }.average()
+
+        val leftBaseline = baselineError(oldLeft, validationLeftSamples)
+        val rightBaseline = baselineError(oldRight, validationRightSamples)
+        val leftCrossValidated = heldOutError(leftSamples, validationLeftSamples) ?: return false
+        val rightCrossValidated = heldOutError(rightSamples, validationRightSamples) ?: return false
+        val baseline = leftBaseline + rightBaseline
+        val crossValidated = leftCrossValidated + rightCrossValidated
+        if (crossValidated >= baseline * 0.97) return false
+
+        val refinedLeft = CalibrationSolver.fit(leftSamples + validationLeftSamples) ?: return false
+        val refinedRight = CalibrationSolver.fit(rightSamples + validationRightSamples) ?: return false
+        leftSamples.addAll(validationLeftSamples)
+        rightSamples.addAll(validationRightSamples)
+        leftCoefficients = refinedLeft
+        rightCoefficients = refinedRight
+        calibrated = true
+        return true
     }
 
     @Synchronized fun averageValidationError(): Float? =
