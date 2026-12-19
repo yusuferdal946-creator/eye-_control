@@ -28,6 +28,7 @@ class EyeTrackingService : LifecycleService() {
     private var landmarker: FaceLandmarker? = null
     private var overlay: GazeOverlay? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private val headMotionTracker = HeadPoseMotionTracker()
 
     override fun onCreate() {
         super.onCreate()
@@ -118,8 +119,15 @@ class EyeTrackingService : LifecycleService() {
                 // Keep both eyes' horizontal axes aligned left-to-right.
                 val right = EyeLandmarks3D(p(473), p(362), p(263), p(386), p(374))
                 val estimate = GazeEstimator.estimate(left, right)
-                if (estimate != null && estimate.confidence >= 0.16f) {
-                    EyeTrackingState.update(estimate.x, estimate.y, estimate.confidence)
+                val headPose = HeadPoseEstimator.estimate(
+                    nose = p(1), forehead = p(10), chin = p(152),
+                    leftEye = p(33), rightEye = p(263),
+                    leftMouth = p(61), rightMouth = p(291)
+                )
+                val poseConfidence = headPose?.let { headMotionTracker.confidence(it) } ?: 0.65f
+                val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
+                if (estimate != null && combinedConfidence >= 0.16f) {
+                    EyeTrackingState.update(estimate.x, estimate.y, combinedConfidence)
                     // Overlay is independent of the activity and remains visible
                     // when the user switches to another app.
                     overlay?.update(EyeTrackingState.screenPoint)
@@ -211,6 +219,7 @@ class EyeTrackingService : LifecycleService() {
         landmarker?.close()
         executor.shutdown()
         activeOverlay = null
+        headMotionTracker.reset()
         EyeTrackingServiceRunning.isRunning = false
         super.onDestroy()
     }
