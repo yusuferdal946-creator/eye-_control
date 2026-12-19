@@ -182,7 +182,7 @@ class MainActivity : AppCompatActivity() {
         calibrating = true
         target.visibility = View.VISIBLE
         placeTarget()
-        calibrationButton.text = "Bu noktayı kaydet (1/16)"
+        calibrationButton.text = "Bu noktayı kaydet (1/20)"
         calibrationButton.setOnClickListener { captureCalibrationPoint() }
         status.text = "İlk 12 hedefte gözlerinle noktayı takip et. Son 8 adımda gözlerini merkezde tutup başını hafifçe hareket ettireceksin."
     }
