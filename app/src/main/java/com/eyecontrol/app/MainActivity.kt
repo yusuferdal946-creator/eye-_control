@@ -1,0 +1,272 @@
+package com.eyecontrol.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var status: TextView
+    private lateinit var calibrationButton: Button
+    private lateinit var trackingButton: Button
+    private lateinit var colorButton: Button
+    private lateinit var target: View
+    private lateinit var rootFrame: FrameLayout
+    private var tracking = false
+    private var calibrating = false
+    private var calibrationIndex = 0
+    private val targets = listOf(
+        0.12f to 0.12f, 0.50f to 0.12f, 0.88f to 0.12f,
+        0.12f to 0.50f, 0.50f to 0.50f, 0.88f to 0.50f,
+        0.12f to 0.88f, 0.50f to 0.88f, 0.88f to 0.88f
+    )
+
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) requestOverlayPermission()
+        else status.text = "Göz takibi için kamera izni gerekli."
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        EyeTrackingState.initialize(this)
+        buildUi()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
+    private fun buildUi() {
+        rootFrame = FrameLayout(this).apply { setBackgroundColor(0xFF101820.toInt()) }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(20))
+        }
+        val title = TextView(this).apply {
+            text = "EYE CONTROL  👁"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+        }
+        val info = TextView(this).apply {
+            text = "Gözlerinle baktığın noktayı ekranda gösterir. Takip, izin verdiğinde diğer uygulamaların üzerinde de sürer. Kalibrasyonu gözlüğün takılıyken yap."
+            textSize = 14f
+            setTextColor(0xFFE2E8F0.toInt())
+            setPadding(0, dp(12), 0, dp(12))
+        }
+        status = TextView(this).apply {
+            text = "Hazır. İlk olarak kalibrasyonu tamamla."
+            textSize = 14f
+            setTextColor(0xFF55D6BE.toInt())
+            setPadding(0, dp(8), 0, dp(10))
+        }
+        calibrationButton = Button(this).apply {
+            text = "9 noktalı kalibrasyonu başlat"
+            setOnClickListener { beginCalibration() }
+        }
+        trackingButton = Button(this).apply {
+            text = "Göz takibini başlat"
+            setOnClickListener { toggleTracking() }
+        }
+        val stopButton = Button(this).apply {
+            text = "Takibi tamamen durdur"
+            setOnClickListener { stopTracking() }
+        }
+        val sizeLabel = TextView(this).apply {
+            text = "İmleç boyutu"
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(8), 0, 0)
+        }
+        val sizeSeek = SeekBar(this).apply {
+            max = 38
+            progress = CursorConfig.size(this@MainActivity) - 14
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    CursorConfig.saveSize(this@MainActivity, progress + 14)
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) { EyeTrackingService.refreshCursor(this@MainActivity) }
+            })
+        }
+        colorButton = Button(this).apply {
+            text = "İmleç rengini değiştir"
+            setOnClickListener {
+                val color = CursorConfig.nextColor(this@MainActivity)
+                setTextColor(color)
+                EyeTrackingService.refreshCursor(this@MainActivity)
+            }
+        }
+        val smoothingLabel = TextView(this).apply {
+            text = "Hareket yumuşatma"
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(6), 0, 0)
+        }
+        val smoothingSeek = SeekBar(this).apply {
+            max = 82
+            progress = ((EyeTrackingState.getSmoothing() - 0.08f) * 100f).toInt().coerceIn(0, 82)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val value = 0.08f + progress / 100f
+                    EyeTrackingState.setSmoothing(value)
+                    getSharedPreferences("eye_control_private", MODE_PRIVATE).edit().putFloat("smoothing", value).apply()
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+            })
+        }
+
+        content.addView(title)
+        content.addView(info)
+        content.addView(status)
+        content.addView(calibrationButton)
+        content.addView(trackingButton)
+        content.addView(stopButton)
+        content.addView(sizeLabel)
+        content.addView(sizeSeek)
+        content.addView(colorButton)
+        content.addView(smoothingLabel)
+        content.addView(smoothingSeek)
+
+        target = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFFFD54F.toInt())
+                setStroke(dp(3), Color.WHITE)
+            }
+            visibility = View.GONE
+            elevation = dp(20).toFloat()
+        }
+        rootFrame.addView(content, FrameLayout.LayoutParams(-1, -1))
+        rootFrame.addView(target, FrameLayout.LayoutParams(dp(30), dp(30)))
+        setContentView(rootFrame)
+    }
+
+    private fun beginCalibration() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            requestOverlayPermission()
+            status.text = "Kalibrasyon için diğer uygulamaların üzerinde gösterme iznini açıp geri dön."
+            return
+        }
+        EyeTrackingState.resetCalibration(this)
+        if (!EyeTrackingServiceRunning.isRunning) startTrackingService()
+        tracking = true
+        trackingButton.text = "Takibi durdur"
+        calibrationIndex = 0
+        calibrating = true
+        target.visibility = View.VISIBLE
+        placeTarget()
+        calibrationButton.text = "Bu noktayı kaydet (1/9)"
+        calibrationButton.setOnClickListener { captureCalibrationPoint() }
+        status.text = "Sarı hedefe yaklaşık 1 saniye bak, sonra 'Bu noktayı kaydet' düğmesine bas."
+    }
+
+    private fun placeTarget() {
+        if (!calibrating || calibrationIndex !in targets.indices) return
+        val (x, y) = targets[calibrationIndex]
+        rootFrame.post {
+            val w = rootFrame.width
+            val h = rootFrame.height
+            val size = dp(30)
+            target.x = x * w - size / 2f
+            target.y = y * h - size / 2f
+        }
+    }
+
+    private fun captureCalibrationPoint() {
+        val (x, y) = targets[calibrationIndex]
+        EyeTrackingState.addCalibrationPoint(x, y)
+        if (EyeTrackingState.calibrationCount() <= calibrationIndex) {
+            status.text = "Yeterli göz verisi henüz toplanmadı. Sarı hedefe sabit bakıp tekrar dene."
+            return
+        }
+        calibrationIndex++
+        if (calibrationIndex >= targets.size) {
+            calibrating = false
+            target.visibility = View.GONE
+            EyeTrackingState.saveCalibration(this)
+            calibrationButton.text = "Kalibrasyonu yeniden yap"
+            calibrationButton.isEnabled = true
+            calibrationButton.setOnClickListener { beginCalibration() }
+            status.text = if (EyeTrackingState.calibrated) {
+                tracking = true
+                trackingButton.text = "Takibi durdur"
+                "9 noktalı kalibrasyon kaydedildi. Göz takibi açık; başka uygulamaya geçebilirsin."
+            } else {
+                "Kalibrasyon modeli oluşturulamadı. Kalibrasyonu yeniden dene."
+            }
+        } else {
+            calibrationButton.text = "Bu noktayı kaydet (${calibrationIndex + 1}/9)"
+            status.text = "Sarı hedefe bakmaya devam et. Sonraki nokta ${calibrationIndex + 1}/9."
+            placeTarget()
+        }
+    }
+
+    private fun toggleTracking() {
+        if (tracking) { stopTracking(); return }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            cameraPermission.launch(Manifest.permission.CAMERA); return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            requestOverlayPermission()
+            status.text = "İmleç için diğer uygulamaların üzerinde gösterme izni gerekiyor."
+            return
+        }
+        startTrackingService()
+        tracking = true
+        trackingButton.text = "Takibi durdur"
+        status.text = "Göz takibi açık. Ana ekrana veya başka uygulamaya geçebilirsin."
+    }
+
+    private fun startTrackingService() {
+        ContextCompat.startForegroundService(this, Intent(this, EyeTrackingService::class.java))
+        EyeTrackingServiceRunning.isRunning = true
+    }
+
+    private fun stopTracking() {
+        stopService(Intent(this, EyeTrackingService::class.java))
+        EyeTrackingServiceRunning.isRunning = false
+        tracking = false
+        calibrating = false
+        target.visibility = View.GONE
+        trackingButton.text = "Göz takibini başlat"
+        status.text = "Göz takibi durduruldu. Kamera kapatıldı ve imleç kaldırıldı."
+    }
+
+    private fun requestOverlayPermission() {
+        if (!Settings.canDrawOverlays(this)) {
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+        }
+    }
+
+    private fun refreshStatus() {
+        if (::status.isInitialized) {
+            if (EyeTrackingState.lastError != null) status.text = EyeTrackingState.lastError
+            else if (EyeTrackingState.faceDetected) status.text = "Yüz ve gözler algılanıyor."
+            if (tracking && !EyeTrackingServiceRunning.isRunning) {
+                tracking = false
+                trackingButton.text = "Göz takibini başlat"
+            } else if (tracking) trackingButton.text = "Takibi durdur"
+        }
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}
