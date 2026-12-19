@@ -60,6 +60,29 @@ class CalibrationSolverTest {
         assertEquals(0.50f, center.second, 0.12f)
     }
 
+    @Test fun calibrationLearnsHeadYawAndPitchCompensation() {
+        val samples = buildList {
+            val xs = listOf(0.12f, 0.38f, 0.62f, 0.88f)
+            val ys = listOf(0.15f, 0.50f, 0.85f)
+            var index = 0
+            for (y in ys) for (x in xs) {
+                val yaw = if (index % 2 == 0) -0.22f else 0.22f
+                val pitch = if ((index / 2) % 2 == 0) -0.16f else 0.16f
+                val targetX = (x + yaw * 0.12f).coerceIn(0f, 1f)
+                val targetY = (y + pitch * 0.10f).coerceIn(0f, 1f)
+                add(CalibrationSample(x, y, targetX, targetY, yaw, pitch))
+                index++
+            }
+        }
+        val model = CalibrationSolver.fit(samples)!!
+        val neutral = model.map(0.50f, 0.50f, 0f, 0f)
+        val turned = model.map(0.50f, 0.50f, 0.22f, 0.16f)
+        assertEquals(0.50f, neutral.first, 0.06f)
+        assertEquals(0.50f, neutral.second, 0.06f)
+        assert(turned.first > neutral.first)
+        assert(turned.second > neutral.second)
+    }
+
     @Test fun normalizedQuadraticFeaturesMapCurvedCalibration() {
         val coords = listOf(0.12f, 0.50f, 0.88f)
         val samples = buildList {
