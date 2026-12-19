@@ -34,7 +34,7 @@ object HeadPoseEstimator {
         val mouthMidX = (leftMouth.x + rightMouth.x) * 0.5f
         // Nose displacement relative to eye width/face height is a stable,
         // inexpensive proxy for yaw and pitch across camera resolutions.
-        val yaw = (nose.x - eyeMidX) / eyeDistance
+        val yaw = ((nose.x - eyeMidX) * 0.75f + (mouthMidX - eyeMidX) * 0.25f) / eyeDistance
         val pitch = (nose.y - eyeMidY) / faceHeight
         val roll = atan2(eyeDy, eyeDx)
         if (!yaw.isFinite() || !pitch.isFinite() || !roll.isFinite() || !mouthMidX.isFinite()) return null
