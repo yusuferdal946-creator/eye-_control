@@ -39,6 +39,7 @@ class MainActivity : AppCompatActivity() {
         0.14f to 0.18f, 0.38f to 0.18f, 0.62f to 0.18f, 0.86f to 0.18f,
         0.14f to 0.50f, 0.38f to 0.50f, 0.62f to 0.50f, 0.86f to 0.50f,
         0.14f to 0.82f, 0.38f to 0.82f, 0.62f to 0.82f, 0.86f to 0.82f,
+        0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f,
         0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f, 0.50f to 0.50f
     )
 
@@ -83,7 +84,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, dp(8), 0, dp(10))
         }
         calibrationButton = Button(this).apply {
-            text = "16 adımlı kalibrasyonu başlat"
+            text = "20 adımlı kalibrasyonu başlat"
             setOnClickListener { beginCalibration() }
         }
         trackingButton = Button(this).apply {
@@ -183,7 +184,7 @@ class MainActivity : AppCompatActivity() {
         placeTarget()
         calibrationButton.text = "Bu noktayı kaydet (1/16)"
         calibrationButton.setOnClickListener { captureCalibrationPoint() }
-        status.text = "İlk 12 hedefte gözlerinle noktayı takip et. Son 4 adımda gözlerini merkezde tutup başını hafifçe hareket ettireceksin."
+        status.text = "İlk 12 hedefte gözlerinle noktayı takip et. Son 8 adımda gözlerini merkezde tutup başını hafifçe hareket ettireceksin."
     }
 
     private fun placeTarget() {
@@ -193,7 +194,11 @@ class MainActivity : AppCompatActivity() {
                 "Gözlerini merkezdeki hedefte tut ve başını hafifçe sola çevir.",
                 "Gözlerini merkezdeki hedefte tut ve başını hafifçe sağa çevir.",
                 "Gözlerini merkezdeki hedefte tut ve başını hafifçe yukarı eğ.",
-                "Gözlerini merkezdeki hedefte tut ve başını hafifçe aşağı eğ."
+                "Gözlerini merkezdeki hedefte tut ve başını hafifçe aşağı eğ.",
+                "Gözlerini merkezde tutarak başını tekrar hafifçe sola çevir.",
+                "Gözlerini merkezde tutarak başını tekrar hafifçe sağa çevir.",
+                "Gözlerini merkezde tutarak başını tekrar hafifçe yukarı eğ.",
+                "Gözlerini merkezde tutarak başını tekrar hafifçe aşağı eğ."
             )
             status.text = prompts[calibrationIndex - 12] + " Başını zorlamadan doğal hareket ettir."
         }
