@@ -87,8 +87,7 @@ class EyeTrackingService : LifecycleService() {
             landmarker = FaceLandmarker.createFromOptions(this, options)
         } catch (e: Exception) {
             val error = "Yüz modeli yüklenemedi: ${e.message ?: "bilinmeyen hata"}"
-            EyeTrackingState.lastError = error
-            if (diagnosticMode) DiagnosticState.reset(error)
+            if (diagnosticMode) DiagnosticState.reset(error) else EyeTrackingState.lastError = error
             stopSelf()
             return
         }
@@ -112,8 +111,7 @@ class EyeTrackingService : LifecycleService() {
                         processFrame(image)
                     } catch (e: Exception) {
                         val error = "Görüntü işlenemedi: ${e.message ?: "bilinmeyen hata"}"
-                        EyeTrackingState.lastError = error
-                        if (diagnosticMode) DiagnosticState.reset(error)
+                        if (diagnosticMode) DiagnosticState.reset(error) else EyeTrackingState.lastError = error
                     } finally {
                         image.close()
                     }
@@ -126,8 +124,7 @@ class EyeTrackingService : LifecycleService() {
                 }
             } catch (e: Exception) {
                 val error = "Ön kamera açılamadı: ${e.message ?: "bilinmeyen hata"}"
-                EyeTrackingState.lastError = error
-                if (diagnosticMode) DiagnosticState.reset(error)
+                if (diagnosticMode) DiagnosticState.reset(error) else EyeTrackingState.lastError = error
                 stopSelf()
             }
         }, ContextCompat.getMainExecutor(this))
@@ -220,7 +217,7 @@ class EyeTrackingService : LifecycleService() {
                 }
             } else {
                 // Keep face detection separate from gaze-estimation validity.
-                EyeTrackingState.faceDetected = false
+                if (!diagnosticMode) EyeTrackingState.faceDetected = false
                 DiagnosticState.publish(
                     DiagnosticSnapshot(
                         updatedAtMs = System.currentTimeMillis(),
