@@ -13,6 +13,7 @@ import android.os.IBinder
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -50,7 +51,14 @@ class EyeTrackingService : LifecycleService() {
             return START_NOT_STICKY
         }
         super.onStartCommand(intent, flags, startId)
-        diagnosticMode = intent?.getBooleanExtra(EXTRA_DIAGNOSTIC_MODE, false) == true
+        val requestedDiagnosticMode = intent?.getBooleanExtra(EXTRA_DIAGNOSTIC_MODE, false) == true
+        if (trackingStarted && requestedDiagnosticMode != diagnosticMode) {
+            cameraProvider?.unbindAll()
+            landmarker?.close()
+            landmarker = null
+            trackingStarted = false
+        }
+        diagnosticMode = requestedDiagnosticMode
         if (diagnosticMode) {
             overlay?.hide()
             overlay = null
@@ -92,6 +100,11 @@ class EyeTrackingService : LifecycleService() {
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                     .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                     .build()
+                val preview = if (diagnosticMode) {
+                    Preview.Builder().build().also { useCase ->
+                        diagnosticPreviewSurfaceProvider?.let { useCase.setSurfaceProvider(it) }
+                    }
+                } else null
                 analysis.setAnalyzer(executor) { image ->
                     try {
                         processFrame(image)
@@ -102,7 +115,11 @@ class EyeTrackingService : LifecycleService() {
                     }
                 }
                 provider.unbindAll()
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                if (preview != null) {
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, preview, analysis)
+                } else {
+                    provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                }
             } catch (e: Exception) {
                 EyeTrackingState.lastError = "Ön kamera açılamadı: ${e.message ?: "bilinmeyen hata"}"
                 stopSelf()
@@ -148,8 +165,8 @@ class EyeTrackingService : LifecycleService() {
                         updatedAtMs = System.currentTimeMillis(),
                         faceDetected = true,
                         landmarkCount = points.size,
-                        imageWidth = image.width,
-                        imageHeight = image.height,
+                        imageWidth = rotated.width,
+                        imageHeight = rotated.height,
                         leftIrisX = points[468].x(),
                         leftIrisY = points[468].y(),
                         rightIrisX = points[473].x(),
@@ -167,6 +184,15 @@ class EyeTrackingService : LifecycleService() {
                         headPitch = headPose?.pitch,
                         fps = currentFps,
                         latencyMs = (System.nanoTime() - frameStartNanos) / 1_000_000f,
+                        stabilityPercent = DiagnosticState.updateStability(estimate?.x, estimate?.y),
+                        leftOuter = DiagnosticPoint(points[33].x(), points[33].y()),
+                        leftInner = DiagnosticPoint(points[133].x(), points[133].y()),
+                        leftUpper = DiagnosticPoint(points[159].x(), points[159].y()),
+                        leftLower = DiagnosticPoint(points[145].x(), points[145].y()),
+                        rightOuter = DiagnosticPoint(points[362].x(), points[362].y()),
+                        rightInner = DiagnosticPoint(points[263].x(), points[263].y()),
+                        rightUpper = DiagnosticPoint(points[386].x(), points[386].y()),
+                        rightLower = DiagnosticPoint(points[374].x(), points[374].y()),
                         message = if (estimate != null) "Yüz bulundu. Göz ölçümleri canlı güncelleniyor."
                             else "Yüz bulundu; göz geometrisi geçerli ölçüm üretemedi."
                     )
@@ -187,10 +213,11 @@ class EyeTrackingService : LifecycleService() {
                     DiagnosticSnapshot(
                         updatedAtMs = System.currentTimeMillis(),
                         faceDetected = false,
-                        imageWidth = image.width,
-                        imageHeight = image.height,
+                        imageWidth = rotated.width,
+                        imageHeight = rotated.height,
                         fps = currentFps,
                         latencyMs = (System.nanoTime() - frameStartNanos) / 1_000_000f,
+                        stabilityPercent = 0f,
                         message = "Yüz bulunamadı. Telefonu sabitle, yüzünü kameraya dön ve ışığı artır."
                     )
                 )
@@ -284,6 +311,7 @@ class EyeTrackingService : LifecycleService() {
     companion object {
         const val ACTION_STOP = "com.eyecontrol.app.STOP_TRACKING"
         const val EXTRA_DIAGNOSTIC_MODE = "com.eyecontrol.app.EXTRA_DIAGNOSTIC_MODE"
+        @Volatile var diagnosticPreviewSurfaceProvider: Preview.SurfaceProvider? = null
         private const val CHANNEL_ID = "eye_tracking"
         private const val NOTIFICATION_ID = 7401
         @Volatile private var activeOverlay: GazeOverlay? = null
