@@ -86,7 +86,9 @@ class EyeTrackingService : LifecycleService() {
                 .build()
             landmarker = FaceLandmarker.createFromOptions(this, options)
         } catch (e: Exception) {
-            EyeTrackingState.lastError = "Yüz modeli yüklenemedi: ${e.message ?: "bilinmeyen hata"}"
+            val error = "Yüz modeli yüklenemedi: ${e.message ?: "bilinmeyen hata"}"
+            EyeTrackingState.lastError = error
+            if (diagnosticMode) DiagnosticState.reset(error)
             stopSelf()
             return
         }
@@ -109,7 +111,9 @@ class EyeTrackingService : LifecycleService() {
                     try {
                         processFrame(image)
                     } catch (e: Exception) {
-                        EyeTrackingState.lastError = "Görüntü işlenemedi: ${e.message ?: "bilinmeyen hata"}"
+                        val error = "Görüntü işlenemedi: ${e.message ?: "bilinmeyen hata"}"
+                        EyeTrackingState.lastError = error
+                        if (diagnosticMode) DiagnosticState.reset(error)
                     } finally {
                         image.close()
                     }
@@ -121,7 +125,9 @@ class EyeTrackingService : LifecycleService() {
                     provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
                 }
             } catch (e: Exception) {
-                EyeTrackingState.lastError = "Ön kamera açılamadı: ${e.message ?: "bilinmeyen hata"}"
+                val error = "Ön kamera açılamadı: ${e.message ?: "bilinmeyen hata"}"
+                EyeTrackingState.lastError = error
+                if (diagnosticMode) DiagnosticState.reset(error)
                 stopSelf()
             }
         }, ContextCompat.getMainExecutor(this))
@@ -193,18 +199,24 @@ class EyeTrackingService : LifecycleService() {
                         rightInner = DiagnosticPoint(points[263].x(), points[263].y()),
                         rightUpper = DiagnosticPoint(points[386].x(), points[386].y()),
                         rightLower = DiagnosticPoint(points[374].x(), points[374].y()),
-                        message = if (estimate != null) "Yüz bulundu. Göz ölçümleri canlı güncelleniyor."
-                            else "Yüz bulundu; göz geometrisi geçerli ölçüm üretemedi."
+                        message = when {
+                            estimate == null -> "Yüz bulundu; iki gözden de geçerli ölçüm alınamadı."
+                            estimate.leftConfidence <= 0f && estimate.rightConfidence > 0f -> "Sol göz ölçümü alınamadı; sağ göz izleniyor."
+                            estimate.rightConfidence <= 0f && estimate.leftConfidence > 0f -> "Sağ göz ölçümü alınamadı; sol göz izleniyor."
+                            else -> "Yüz ve iki göz bulundu. Canlı landmark takibi açık."
+                        }
                     )
                 )
-                val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
-                if (estimate != null && combinedConfidence >= 0.16f) {
-                    EyeTrackingState.update(estimate, headPose, poseConfidence)
-                    // Overlay is independent of the activity and remains visible
-                    // when the user switches to another app.
-                    overlay?.update(EyeTrackingState.screenPoint)
-                } else {
-                    EyeTrackingState.faceDetected = false
+                // Diagnostic mode is read-only: never feed its samples into calibration,
+                // smoothing, or the system cursor state.
+                if (!diagnosticMode) {
+                    val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
+                    if (estimate != null && combinedConfidence >= 0.16f) {
+                        EyeTrackingState.update(estimate, headPose, poseConfidence)
+                        overlay?.update(EyeTrackingState.screenPoint)
+                    } else {
+                        EyeTrackingState.faceDetected = false
+                    }
                 }
             } else {
                 // Keep face detection separate from gaze-estimation validity.
