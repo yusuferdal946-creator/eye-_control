@@ -19,7 +19,7 @@ object EyeTrackingState {
         val x: Float, val y: Float,
         val leftX: Float, val leftY: Float, val leftQ: Float,
         val rightX: Float, val rightY: Float, val rightQ: Float,
-        val yaw: Float, val pitch: Float
+        val yaw: Float, val pitch: Float, val leftQ: Float, val rightQ: Float
     )
     private data class StableGaze(
         val leftX: Float, val leftY: Float, val rightX: Float, val rightY: Float,
@@ -123,19 +123,8 @@ object EyeTrackingState {
         val leftMapped = if (leftQ > 0f) leftCoefficients?.map(leftX, leftY, yaw, pitch) else null
         val rightMapped = if (rightQ > 0f) rightCoefficients?.map(rightX, rightY, yaw, pitch) else null
         val mapped = when {
-            leftMapped != null && rightMapped != null -> {
-                val total = (leftQ + rightQ).coerceAtLeast(1e-4f)
-                val averageX = (leftMapped.first * leftQ + rightMapped.first * rightQ) / total
-                val averageY = (leftMapped.second * leftQ + rightMapped.second * rightQ) / total
-                val disagreement = kotlin.math.sqrt(
-                    (leftMapped.first - rightMapped.first) * (leftMapped.first - rightMapped.first) +
-                        (leftMapped.second - rightMapped.second) * (leftMapped.second - rightMapped.second)
-                )
-                val dominantWeight = ((disagreement - 0.10f) / 0.42f).coerceIn(0f, 0.78f)
-                val stronger = if (leftQ >= rightQ) leftMapped else rightMapped
-                (averageX * (1f - dominantWeight) + stronger.first * dominantWeight) to
-                    (averageY * (1f - dominantWeight) + stronger.second * dominantWeight)
-            }
+            leftMapped != null && rightMapped != null ->
+                CalibrationSolver.combineBinocularMappings(leftMapped, rightMapped, leftQ, rightQ)
             leftMapped != null -> leftMapped
             rightMapped != null -> rightMapped
             else -> 0.5f + (x - 0.5f) * 0.65f to 0.5f + (y - 0.5f) * 0.65f
@@ -202,7 +191,9 @@ object EyeTrackingState {
             right.map { it.rightX }.average().toFloat(),
             right.map { it.rightY }.average().toFloat(),
             inliers.map { it.yaw }.average().toFloat(),
-            inliers.map { it.pitch }.average().toFloat()
+            inliers.map { it.pitch }.average().toFloat(),
+            left.map { it.leftQ }.average().toFloat(),
+            right.map { it.rightQ }.average().toFloat()
         )
     }
 
@@ -288,8 +279,18 @@ object EyeTrackingState {
     @Synchronized fun recordValidationPoint(targetX: Float, targetY: Float): Float? {
         if (!calibrated || !targetX.isFinite() || !targetY.isFinite()) return null
         val gaze = stableAverage() ?: return null
-        val dx = screenPoint.x - targetX
-        val dy = screenPoint.y - targetY
+        // Validate the stable eye samples through the fitted model itself.
+        // screenPoint is a continuously updated, smoothed cursor and may belong
+        // to a later camera frame than the stable sample window.
+        val leftModel = leftCoefficients ?: return null
+        val rightModel = rightCoefficients ?: return null
+        val leftMapped = leftModel.map(gaze.leftX, gaze.leftY, gaze.yaw, gaze.pitch)
+        val rightMapped = rightModel.map(gaze.rightX, gaze.rightY, gaze.yaw, gaze.pitch)
+        val predicted = CalibrationSolver.combineBinocularMappings(
+            leftMapped, rightMapped, gaze.leftQ, gaze.rightQ
+        )
+        val dx = predicted.first - targetX
+        val dy = predicted.second - targetY
         val error = kotlin.math.sqrt(dx * dx + dy * dy)
         if (!error.isFinite()) return null
         validationErrors.add(error)
