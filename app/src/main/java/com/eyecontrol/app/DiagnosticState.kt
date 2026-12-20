@@ -54,7 +54,10 @@ object DiagnosticState {
 
     @Synchronized
     fun updateStability(x: Float?, y: Float?): Float {
-        if (x == null || y == null || !x.isFinite() || !y.isFinite()) return 0f
+        if (x == null || y == null || !x.isFinite() || !y.isFinite()) {
+            recentGaze.clear()
+            return 0f
+        }
         recentGaze.addLast(x to y)
         while (recentGaze.size > 24) recentGaze.removeFirst()
         if (recentGaze.size < 5) return 0f
