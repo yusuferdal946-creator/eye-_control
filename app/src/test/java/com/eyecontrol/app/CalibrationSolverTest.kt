@@ -5,6 +5,22 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class CalibrationSolverTest {
+    @Test fun binocularMappingUsesQualityWeightedAverageWhenEyesAgree() {
+        val mapped = CalibrationSolver.combineBinocularMappings(
+            0.40f to 0.60f, 0.42f to 0.58f, 0.8f, 0.4f
+        )
+        assertEquals(0.4067f, mapped.first, 0.002f)
+        assertEquals(0.5933f, mapped.second, 0.002f)
+    }
+
+    @Test fun binocularMappingTrustsClearerEyeWhenPredictionsDisagree() {
+        val left = 0.20f to 0.30f
+        val right = 0.80f to 0.70f
+        val mapped = CalibrationSolver.combineBinocularMappings(left, right, 0.9f, 0.2f)
+        assert(mapped.first < 0.5f)
+        assert(mapped.second < 0.5f)
+    }
+
     @Test fun ninePointGridProducesStableMapping() {
         val coords = listOf(0.12f, 0.50f, 0.88f)
         val samples = buildList {
