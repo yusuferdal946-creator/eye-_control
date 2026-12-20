@@ -91,6 +91,10 @@ class MainActivity : AppCompatActivity() {
             text = "Göz takibini başlat"
             setOnClickListener { toggleTracking() }
         }
+        val diagnosticButton = Button(this).apply {
+            text = "Ham göz koordinatlarını analiz et"
+            setOnClickListener { startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java)) }
+        }
         val stopButton = Button(this).apply {
             text = "Takibi tamamen durdur"
             setOnClickListener { stopTracking() }
@@ -143,6 +147,7 @@ class MainActivity : AppCompatActivity() {
         content.addView(status)
         content.addView(calibrationButton)
         content.addView(trackingButton)
+        content.addView(diagnosticButton)
         content.addView(stopButton)
         content.addView(sizeLabel)
         content.addView(sizeSeek)

@@ -29,6 +29,11 @@ class EyeTrackingService : LifecycleService() {
     private var overlay: GazeOverlay? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private val headMotionTracker = HeadPoseMotionTracker()
+    private var trackingStarted = false
+    private var diagnosticMode = false
+    private var fpsWindowStartNanos = System.nanoTime()
+    private var framesInWindow = 0
+    private var currentFps = 0f
 
     override fun onCreate() {
         super.onCreate()
@@ -37,17 +42,6 @@ class EyeTrackingService : LifecycleService() {
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
         } else startForeground(NOTIFICATION_ID, notification)
-        if (android.provider.Settings.canDrawOverlays(this)) {
-            overlay = GazeOverlay(this)
-            activeOverlay = overlay
-            // İmleci yüz algılamasından bağımsız ekle. Kamera/model yüz bulamasa
-            // bile kullanıcı overlay izninin çalıştığını ekranda görebilsin.
-            overlay?.show()
-            overlay?.update(EyeTrackingState.screenPoint)
-        } else {
-            EyeTrackingState.lastError = "İmleç izni kapalı: Diğer uygulamaların üzerinde gösterme iznini aç."
-        }
-        startFaceTracking()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -56,6 +50,22 @@ class EyeTrackingService : LifecycleService() {
             return START_NOT_STICKY
         }
         super.onStartCommand(intent, flags, startId)
+        diagnosticMode = intent?.getBooleanExtra(EXTRA_DIAGNOSTIC_MODE, false) == true
+        if (diagnosticMode) {
+            overlay?.hide()
+            overlay = null
+            activeOverlay = null
+            DiagnosticState.reset("Ham ölçüm modu: kamera başlatılıyor.")
+        } else if (overlay == null && android.provider.Settings.canDrawOverlays(this)) {
+            overlay = GazeOverlay(this)
+            activeOverlay = overlay
+            overlay?.show()
+            overlay?.update(EyeTrackingState.screenPoint)
+        }
+        if (!trackingStarted) {
+            trackingStarted = true
+            startFaceTracking()
+        }
         return START_NOT_STICKY
     }
 
@@ -101,6 +111,14 @@ class EyeTrackingService : LifecycleService() {
     }
 
     private fun processFrame(image: ImageProxy) {
+        val frameStartNanos = System.nanoTime()
+        framesInWindow++
+        val fpsElapsed = frameStartNanos - fpsWindowStartNanos
+        if (fpsElapsed >= 1_000_000_000L) {
+            currentFps = framesInWindow * 1_000_000_000f / fpsElapsed
+            framesInWindow = 0
+            fpsWindowStartNanos = frameStartNanos
+        }
         val bitmap = rgbaToBitmap(image)
         val rotated = if (image.imageInfo.rotationDegrees != 0) {
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
@@ -125,6 +143,34 @@ class EyeTrackingService : LifecycleService() {
                     leftMouth = p(61), rightMouth = p(291)
                 )
                 val poseConfidence = headPose?.let { headMotionTracker.confidence(it) } ?: 0.65f
+                DiagnosticState.publish(
+                    DiagnosticSnapshot(
+                        updatedAtMs = System.currentTimeMillis(),
+                        faceDetected = true,
+                        landmarkCount = points.size,
+                        imageWidth = image.width,
+                        imageHeight = image.height,
+                        leftIrisX = points[468].x(),
+                        leftIrisY = points[468].y(),
+                        rightIrisX = points[473].x(),
+                        rightIrisY = points[473].y(),
+                        leftGazeX = estimate?.leftX,
+                        leftGazeY = estimate?.leftY,
+                        leftQuality = estimate?.leftConfidence ?: 0f,
+                        rightGazeX = estimate?.rightX,
+                        rightGazeY = estimate?.rightY,
+                        rightQuality = estimate?.rightConfidence ?: 0f,
+                        rawGazeX = estimate?.x,
+                        rawGazeY = estimate?.y,
+                        rawConfidence = estimate?.confidence ?: 0f,
+                        headYaw = headPose?.yaw,
+                        headPitch = headPose?.pitch,
+                        fps = currentFps,
+                        latencyMs = (System.nanoTime() - frameStartNanos) / 1_000_000f,
+                        message = if (estimate != null) "Yüz bulundu. Göz ölçümleri canlı güncelleniyor."
+                            else "Yüz bulundu; göz geometrisi geçerli ölçüm üretemedi."
+                    )
+                )
                 val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
                 if (estimate != null && combinedConfidence >= 0.16f) {
                     EyeTrackingState.update(estimate, headPose, poseConfidence)
@@ -135,8 +181,19 @@ class EyeTrackingService : LifecycleService() {
                     EyeTrackingState.faceDetected = false
                 }
             } else {
-                // Yüz geçici olarak kaybolsa da imleci ekrandan kaldırma.
+                // Keep face detection separate from gaze-estimation validity.
                 EyeTrackingState.faceDetected = false
+                DiagnosticState.publish(
+                    DiagnosticSnapshot(
+                        updatedAtMs = System.currentTimeMillis(),
+                        faceDetected = false,
+                        imageWidth = image.width,
+                        imageHeight = image.height,
+                        fps = currentFps,
+                        latencyMs = (System.nanoTime() - frameStartNanos) / 1_000_000f,
+                        message = "Yüz bulunamadı. Telefonu sabitle, yüzünü kameraya dön ve ışığı artır."
+                    )
+                )
             }
         } finally {
             if (rotated !== bitmap) rotated.recycle()
@@ -226,6 +283,7 @@ class EyeTrackingService : LifecycleService() {
 
     companion object {
         const val ACTION_STOP = "com.eyecontrol.app.STOP_TRACKING"
+        const val EXTRA_DIAGNOSTIC_MODE = "com.eyecontrol.app.EXTRA_DIAGNOSTIC_MODE"
         private const val CHANNEL_ID = "eye_tracking"
         private const val NOTIFICATION_ID = 7401
         @Volatile private var activeOverlay: GazeOverlay? = null

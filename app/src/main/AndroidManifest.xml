@@ -20,6 +20,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity
+            android:name=".DiagnosticActivity"
+            android:exported="false"
+            android:screenOrientation="unspecified" />
         <service
             android:name=".EyeTrackingService"
             android:exported="false"
