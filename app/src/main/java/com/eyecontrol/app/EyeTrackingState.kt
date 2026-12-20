@@ -19,11 +19,11 @@ object EyeTrackingState {
         val x: Float, val y: Float,
         val leftX: Float, val leftY: Float, val leftQ: Float,
         val rightX: Float, val rightY: Float, val rightQ: Float,
-        val yaw: Float, val pitch: Float, val leftQ: Float, val rightQ: Float
+        val yaw: Float, val pitch: Float
     )
     private data class StableGaze(
         val leftX: Float, val leftY: Float, val rightX: Float, val rightY: Float,
-        val yaw: Float, val pitch: Float
+        val yaw: Float, val pitch: Float, val leftQ: Float, val rightQ: Float
     )
 
     private val recent = ArrayDeque<RecentGaze>()
