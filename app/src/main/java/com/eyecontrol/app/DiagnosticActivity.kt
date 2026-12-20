@@ -9,27 +9,34 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 
-/** Live diagnostic screen for raw camera/iris measurements. It does not run calibration or show a cursor. */
+/** Live camera diagnostics only. Calibration and cursor mapping are intentionally not used here. */
 class DiagnosticActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var values: TextView
     private lateinit var status: TextView
+    private lateinit var previewView: PreviewView
+    private lateinit var landmarkOverlay: DiagnosticOverlayView
+
     private val refreshTask = object : Runnable {
         override fun run() {
             renderSnapshot()
-            handler.postDelayed(this, 250L)
+            handler.postDelayed(this, 120L)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+        // Register the preview surface before starting the foreground camera service.
+        EyeTrackingService.diagnosticPreviewSurfaceProvider = previewView.surfaceProvider
         DiagnosticState.reset()
         ensureCameraAndStart()
     }
@@ -37,25 +44,37 @@ class DiagnosticActivity : AppCompatActivity() {
     private fun buildUi() {
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(20), dp(20), dp(24))
+            setPadding(dp(16), dp(16), dp(16), dp(20))
             setBackgroundColor(0xFF101820.toInt())
         }
         val title = TextView(this).apply {
-            text = "HAM GÖZ KOORDİNATI ANALİZİ"
-            textSize = 21f
+            text = "CANLI GÖZ TAKİP ANALİZİ"
+            textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
         }
         status = TextView(this).apply {
-            textSize = 15f
-            setTextColor(0xFF55D6BE.toInt())
-            setPadding(0, dp(14), 0, dp(12))
-        }
-        values = TextView(this).apply {
             textSize = 14f
+            setTextColor(0xFF55D6BE.toInt())
+            setPadding(0, dp(10), 0, dp(10))
+        }
+
+        previewView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            setBackgroundColor(Color.BLACK)
+        }
+        landmarkOverlay = DiagnosticOverlayView(this)
+        val previewFrame = FrameLayout(this).apply {
+            addView(previewView, FrameLayout.LayoutParams(-1, -1))
+            addView(landmarkOverlay, FrameLayout.LayoutParams(-1, -1))
+        }
+
+        values = TextView(this).apply {
+            textSize = 13f
             setTextColor(0xFFE2E8F0.toInt())
             typeface = android.graphics.Typeface.MONOSPACE
-            setPadding(0, dp(8), 0, dp(16))
+            setPadding(0, dp(12), 0, dp(12))
         }
         val restart = Button(this).apply {
             text = "Kamera analizini yeniden başlat"
@@ -73,8 +92,10 @@ class DiagnosticActivity : AppCompatActivity() {
             text = "Geri dön"
             setOnClickListener { finish() }
         }
+
         content.addView(title)
         content.addView(status)
+        content.addView(previewFrame, LinearLayout.LayoutParams(-1, dp(270)))
         content.addView(values)
         content.addView(restart)
         content.addView(stop)
@@ -112,6 +133,7 @@ class DiagnosticActivity : AppCompatActivity() {
         if (!::values.isInitialized) return
         val s = DiagnosticState.snapshot
         status.text = s.message
+        landmarkOverlay.render(s)
         fun n(value: Float?) = value?.let { "%.4f".format(it) } ?: "—"
         values.text = buildString {
             appendLine("YÜZ / KAMERA")
@@ -121,25 +143,19 @@ class DiagnosticActivity : AppCompatActivity() {
             appendLine("FPS: %.1f".format(s.fps))
             appendLine("İşleme süresi: %.1f ms".format(s.latencyMs))
             appendLine()
-            appendLine("SOL GÖZ")
+            appendLine("SOL GÖZ  |  kalite: %.3f".format(s.leftQuality))
             appendLine("İris kamera X/Y: ${n(s.leftIrisX)} / ${n(s.leftIrisY)}")
             appendLine("Göz içi X/Y: ${n(s.leftGazeX)} / ${n(s.leftGazeY)}")
-            appendLine("Ölçüm kalitesi: %.3f".format(s.leftQuality))
             appendLine()
-            appendLine("SAĞ GÖZ")
+            appendLine("SAĞ GÖZ  |  kalite: %.3f".format(s.rightQuality))
             appendLine("İris kamera X/Y: ${n(s.rightIrisX)} / ${n(s.rightIrisY)}")
             appendLine("Göz içi X/Y: ${n(s.rightGazeX)} / ${n(s.rightGazeY)}")
-            appendLine("Ölçüm kalitesi: %.3f".format(s.rightQuality))
             appendLine()
-            appendLine("BİRLEŞİK HAM BAKIŞ")
-            appendLine("X/Y: ${n(s.rawGazeX)} / ${n(s.rawGazeY)}")
-            appendLine("Güven: %.3f".format(s.rawConfidence))
+            appendLine("HAM BAKIŞ X/Y: ${n(s.rawGazeX)} / ${n(s.rawGazeY)}")
+            appendLine("Ölçüm kararlılığı: %.0f / 100".format(s.stabilityPercent))
+            appendLine("Baş pozu yaw/pitch: ${n(s.headYaw)} / ${n(s.headPitch)}")
             appendLine()
-            appendLine("BAŞ POZU TAHMİNİ")
-            appendLine("Yaw: ${n(s.headYaw)}")
-            appendLine("Pitch: ${n(s.headPitch)}")
-            appendLine()
-            append("Not: Bu değerler ekran koordinatı değildir. Kalibrasyon bu ekranda çalıştırılmaz.")
+            append("Not: Kararlılık yalnızca titreşim göstergesidir; bakış doğruluğu veya ekran koordinatı değildir.")
         }
     }
 
@@ -151,6 +167,12 @@ class DiagnosticActivity : AppCompatActivity() {
     override fun onPause() {
         handler.removeCallbacks(refreshTask)
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        stopService(Intent(this, EyeTrackingService::class.java))
+        EyeTrackingService.diagnosticPreviewSurfaceProvider = null
+        super.onDestroy()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
