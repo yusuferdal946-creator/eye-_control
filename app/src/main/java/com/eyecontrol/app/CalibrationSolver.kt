@@ -36,6 +36,31 @@ object CalibrationSolver {
     private const val MAX_AFFINE_RMS_ERROR = 0.30
     private const val ROBUST_ITERATIONS = 5
 
+    /** Combines independently calibrated eye predictions using the same rule in tracking and validation. */
+    fun combineBinocularMappings(
+        left: Pair<Float, Float>,
+        right: Pair<Float, Float>,
+        leftQuality: Float,
+        rightQuality: Float
+    ): Pair<Float, Float> {
+        val lq = leftQuality.coerceAtLeast(0f)
+        val rq = rightQuality.coerceAtLeast(0f)
+        val total = (lq + rq).coerceAtLeast(1e-4f)
+        val averageX = (left.first * lq + right.first * rq) / total
+        val averageY = (left.second * lq + right.second * rq) / total
+        val disagreement = sqrt(
+            (left.first - right.first) * (left.first - right.first) +
+                (left.second - right.second) * (left.second - right.second)
+        )
+        val dominantWeight = ((disagreement - 0.10f) / 0.42f).coerceIn(0f, 0.78f)
+        val stronger = if (lq >= rq) left else right
+        return (
+            averageX * (1f - dominantWeight) + stronger.first * dominantWeight
+        ) to (
+            averageY * (1f - dominantWeight) + stronger.second * dominantWeight
+        )
+    }
+
     fun fit(samples: List<CalibrationSample>): CalibrationCoefficients? {
         if (samples.size < 9) return null
         if (samples.any {
