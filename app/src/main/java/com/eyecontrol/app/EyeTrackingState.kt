@@ -127,7 +127,7 @@ object EyeTrackingState {
                 CalibrationSolver.combineBinocularMappings(leftMapped, rightMapped, leftQ, rightQ)
             leftMapped != null -> leftMapped
             rightMapped != null -> rightMapped
-            else -> 0.5f + (x - 0.5f) * 0.65f to 0.5f + (y - 0.5f) * 0.65f
+            else -> UncalibratedGazeMapper.map(x, y) ?: return
         }
         smoothedX = mapped.first.coerceIn(0.015f, 0.985f)
         smoothedY = mapped.second.coerceIn(0.015f, 0.985f)
