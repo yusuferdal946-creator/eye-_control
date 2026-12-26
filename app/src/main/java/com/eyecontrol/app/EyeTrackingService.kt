@@ -65,10 +65,10 @@ class EyeTrackingService : LifecycleService() {
             activeOverlay = null
             DiagnosticState.reset("Ham ölçüm modu: kamera başlatılıyor.")
         } else if (overlay == null && android.provider.Settings.canDrawOverlays(this)) {
+            // Wait for the first valid gaze estimate before showing the cursor.
+            // This avoids a misleading cursor flash at the screen center on startup.
             overlay = GazeOverlay(this)
             activeOverlay = overlay
-            overlay?.show()
-            overlay?.update(EyeTrackingState.screenPoint)
         }
         if (!trackingStarted) {
             trackingStarted = true
