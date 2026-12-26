@@ -72,23 +72,23 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
         }
         val info = TextView(this).apply {
-            text = "Gözlerinle baktığın noktayı ekranda gösterir. Takip, izin verdiğinde diğer uygulamaların üzerinde de sürer. Kalibrasyonu gözlüğün takılıyken yap."
+            text = "Kalibrasyonsuz deneme yapabilirsin; imleç yaklaşık hareket eder, baktığın noktayı doğru göstermesi garanti değildir. Daha iyi sonuç için isteğe bağlı kalibrasyon kullan."
             textSize = 14f
             setTextColor(0xFFE2E8F0.toInt())
             setPadding(0, dp(12), 0, dp(12))
         }
         status = TextView(this).apply {
-            text = "Hazır. İlk olarak kalibrasyonu tamamla."
+            text = "Hazır. Kalibrasyon zorunlu değil. Önce yaklaşık takip modunu deneyebilirsin."
             textSize = 14f
             setTextColor(0xFF55D6BE.toInt())
             setPadding(0, dp(8), 0, dp(10))
         }
         calibrationButton = Button(this).apply {
-            text = "20 adımlı kalibrasyonu başlat"
+            text = "İsteğe bağlı kalibrasyon (20 adım)"
             setOnClickListener { beginCalibration() }
         }
         trackingButton = Button(this).apply {
-            text = "Göz takibini başlat"
+            text = "Kalibrasyonsuz dene (yaklaşık)"
             setOnClickListener { toggleTracking() }
         }
         val diagnosticButton = Button(this).apply {
@@ -334,7 +334,7 @@ class MainActivity : AppCompatActivity() {
         startTrackingService()
         tracking = true
         trackingButton.text = "Takibi durdur"
-        status.text = "Göz takibi açık. Ana ekrana veya başka uygulamaya geçebilirsin."
+        status.text = if (EyeTrackingState.calibrated) "Göz takibi açık. Kalibre edilmiş ekran eşlemesi kullanılıyor." else "Yaklaşık takip açık. Kalibrasyon olmadığı için imleç baktığın gerçek noktayı doğru göstermeyebilir."
     }
 
     private fun startTrackingService() {
