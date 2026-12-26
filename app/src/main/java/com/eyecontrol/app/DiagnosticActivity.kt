@@ -127,6 +127,9 @@ class DiagnosticActivity : AppCompatActivity() {
             return
         }
 
+        // Stop the camera before opening another app; the captured bitmap remains available for sharing.
+        stopService(Intent(this, EyeTrackingService::class.java))
+        DiagnosticState.reset("Görüntü alındı. Kamera paylaşım sırasında kapatıldı.")
         try {
             val directory = File(cacheDir, "eye-link").apply { mkdirs() }
             val imageFile = File(directory, "eye-link-${System.currentTimeMillis()}.jpg")
