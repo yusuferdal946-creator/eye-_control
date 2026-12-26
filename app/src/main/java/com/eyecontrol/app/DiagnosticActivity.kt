@@ -206,9 +206,10 @@ class DiagnosticActivity : AppCompatActivity() {
             appendLine()
             appendLine("HAM BAKIŞ X/Y: ${n(s.rawGazeX)} / ${n(s.rawGazeY)}")
             appendLine("Ölçüm kararlılığı: %.0f / 100".format(s.stabilityPercent))
-            appendLine("Baş pozu yaw/pitch: ${n(s.headYaw)} / ${n(s.headPitch)}")
+            appendLine("Göz açıklığı oranı sol/sağ: ${n(s.leftEyeOpening)} / ${n(s.rightEyeOpening)}")
+            appendLine("Baş pozu yaw/pitch/roll: ${n(s.headYaw)} / ${n(s.headPitch)} / ${n(s.headRoll)}")
             appendLine()
-            append("Not: Kararlılık yalnızca titreşim göstergesidir; bakış doğruluğu veya ekran koordinatı değildir.")
+            append("Not: Açıklık ve kararlılık ölçümleri kalite göstergesidir; tek başına bakış doğruluğu veya ekran koordinatı değildir.")
         }
     }
 

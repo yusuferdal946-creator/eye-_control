@@ -14,6 +14,7 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -60,50 +61,99 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun buildUi() {
-        rootFrame = FrameLayout(this).apply { setBackgroundColor(0xFF101820.toInt()) }
+        rootFrame = FrameLayout(this).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xFF0B1220.toInt(), 0xFF111D30.toInt(), 0xFF101820.toInt())
+            )
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(24), dp(22), dp(20))
+            setPadding(dp(20), dp(22), dp(20), dp(28))
         }
-        val title = TextView(this).apply {
-            text = "EYE CONTROL  👁"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+        fun card(): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            background = GradientDrawable().apply {
+                setColor(0xFF19283A.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0xFF2B4058.toInt())
+            }
         }
-        val info = TextView(this).apply {
-            text = "Kalibrasyonsuz deneme yapabilirsin; imleç yaklaşık hareket eder, baktığın noktayı doğru göstermesi garanti değildir. Daha iyi sonuç için isteğe bağlı kalibrasyon kullan."
-            textSize = 14f
-            setTextColor(0xFFE2E8F0.toInt())
-            setPadding(0, dp(12), 0, dp(12))
+        fun label(textValue: String, size: Float, color: Int, bold: Boolean = false) =
+            TextView(this).apply {
+                text = textValue
+                textSize = size
+                setTextColor(color)
+                if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+        fun actionButton(button: Button, primary: Boolean = false) {
+            button.isAllCaps = false
+            button.textSize = 14f
+            button.setTextColor(Color.WHITE)
+            button.minHeight = dp(50)
+            button.background = GradientDrawable().apply {
+                setColor(if (primary) 0xFF087F8C.toInt() else 0xFF263B52.toInt())
+                cornerRadius = dp(14).toFloat()
+                if (primary) setStroke(dp(1), 0xFF28C6C9.toInt())
+            }
+            button.setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        status = TextView(this).apply {
-            text = "Hazır. Kalibrasyon zorunlu değil. Önce yaklaşık takip modunu deneyebilirsin."
-            textSize = 14f
-            setTextColor(0xFF55D6BE.toInt())
-            setPadding(0, dp(8), 0, dp(10))
-        }
+
+        content.addView(label("EYE CONTROL", 26f, Color.WHITE, true))
+        content.addView(label("Akıllı bakış takibi", 14f, 0xFF83B8C9.toInt()).apply {
+            setPadding(0, dp(3), 0, dp(16))
+        })
+
+        val statusCard = card()
+        statusCard.addView(label("SİSTEM DURUMU", 11f, 0xFF83B8C9.toInt(), true))
+        status = label(
+            "Hazır. Kalibrasyonsuz yaklaşık takip yapabilir veya doğruluğu artırmak için kalibrasyon kullanabilirsin.",
+            14f, 0xFFE6F0F7.toInt()
+        ).apply { setPadding(0, dp(8), 0, 0) }
+        statusCard.addView(status)
+        content.addView(statusCard)
+
+        val info = label(
+            "Yüz, iki iris, göz açıklığı ve baş hareketi telefonda analiz edilir. Kalibrasyonsuz mod yaklaşık sonuç verir; kişisel ekran eşlemesi için kalibrasyon daha güvenilirdir.",
+            13f, 0xFFB6C6D6.toInt()
+        ).apply { setPadding(dp(2), dp(12), dp(2), dp(14)) }
+        content.addView(info)
+
+        val trackingCard = card()
+        trackingCard.addView(label("TAKİP", 12f, 0xFF83B8C9.toInt(), true))
         calibrationButton = Button(this).apply {
-            text = "İsteğe bağlı kalibrasyon (20 adım)"
+            text = "İsteğe bağlı kalibrasyon · 20 adım"
+            actionButton(this)
             setOnClickListener { beginCalibration() }
         }
         trackingButton = Button(this).apply {
-            text = "Kalibrasyonsuz dene (yaklaşık)"
+            text = "Kalibrasyonsuz takibi başlat"
+            actionButton(this, true)
             setOnClickListener { toggleTracking() }
         }
         val diagnosticButton = Button(this).apply {
-            text = "Canlı kamera ve görüntü paylaşımı"
+            text = "Canlı kamera ve göz analizi"
+            actionButton(this)
             setOnClickListener { startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java)) }
         }
         val stopButton = Button(this).apply {
             text = "Takibi tamamen durdur"
+            actionButton(this)
             setOnClickListener { stopTracking() }
         }
-        val sizeLabel = TextView(this).apply {
-            text = "İmleç boyutu"
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(8), 0, 0)
+        trackingCard.addView(calibrationButton)
+        trackingCard.addView(trackingButton)
+        trackingCard.addView(diagnosticButton)
+        trackingCard.addView(stopButton)
+        content.addView(trackingCard)
+
+        val settingsCard = card().apply {
+            setPadding(dp(16), dp(14), dp(16), dp(12))
         }
+        settingsCard.addView(label("İMLEÇ AYARLARI", 12f, 0xFF83B8C9.toInt(), true))
+        val sizeLabel = label("İmleç boyutu", 13f, Color.WHITE).apply { setPadding(0, dp(12), 0, 0) }
+        settingsCard.addView(sizeLabel)
         val sizeSeek = SeekBar(this).apply {
             max = 38
             progress = CursorConfig.size(this@MainActivity) - 14
@@ -115,19 +165,20 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) { EyeTrackingService.refreshCursor(this@MainActivity) }
             })
         }
+        settingsCard.addView(sizeSeek)
         colorButton = Button(this).apply {
             text = "İmleç rengini değiştir"
+            actionButton(this)
             setOnClickListener {
                 val color = CursorConfig.nextColor(this@MainActivity)
                 setTextColor(color)
                 EyeTrackingService.refreshCursor(this@MainActivity)
             }
         }
-        val smoothingLabel = TextView(this).apply {
-            text = "Hareket yumuşatma"
-            setTextColor(Color.WHITE)
-            setPadding(0, dp(6), 0, 0)
-        }
+        settingsCard.addView(colorButton)
+        settingsCard.addView(label("Hareket yumuşatma", 13f, Color.WHITE).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
         val smoothingSeek = SeekBar(this).apply {
             max = 82
             progress = ((EyeTrackingState.getSmoothing() - 0.08f) * 100f).toInt().coerceIn(0, 82)
@@ -141,20 +192,17 @@ class MainActivity : AppCompatActivity() {
                 override fun onStopTrackingTouch(seekBar: SeekBar?) {}
             })
         }
+        settingsCard.addView(smoothingSeek)
+        content.addView(settingsCard)
 
-        content.addView(title)
-        content.addView(info)
-        content.addView(status)
-        content.addView(calibrationButton)
-        content.addView(trackingButton)
-        content.addView(diagnosticButton)
-        content.addView(stopButton)
-        content.addView(sizeLabel)
-        content.addView(sizeSeek)
-        content.addView(colorButton)
-        content.addView(smoothingLabel)
-        content.addView(smoothingSeek)
+        val footer = label("Görüntü analizi cihazda yapılır. Görüntü paylaşımı yalnızca sen başlattığında gerçekleşir.", 11f, 0xFF8497AA.toInt())
+        footer.setPadding(dp(2), dp(14), dp(2), 0)
+        content.addView(footer)
 
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(content)
+        }
         target = View(this).apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -164,7 +212,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
             elevation = dp(20).toFloat()
         }
-        rootFrame.addView(content, FrameLayout.LayoutParams(-1, -1))
+        rootFrame.addView(scroll, FrameLayout.LayoutParams(-1, -1))
         rootFrame.addView(target, FrameLayout.LayoutParams(dp(30), dp(30)))
         setContentView(rootFrame)
     }

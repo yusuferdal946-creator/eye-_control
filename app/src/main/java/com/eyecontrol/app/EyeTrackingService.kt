@@ -163,6 +163,8 @@ class EyeTrackingService : LifecycleService() {
                     leftMouth = p(61), rightMouth = p(291)
                 )
                 val poseConfidence = headPose?.let { headMotionTracker.confidence(it) } ?: 0.65f
+                val leftOpening = EyeOpeningAnalyzer.measure(p(33), p(133), p(159), p(145))
+                val rightOpening = EyeOpeningAnalyzer.measure(p(362), p(263), p(386), p(374))
                 DiagnosticState.publish(
                     DiagnosticSnapshot(
                         updatedAtMs = System.currentTimeMillis(),
@@ -185,6 +187,9 @@ class EyeTrackingService : LifecycleService() {
                         rawConfidence = estimate?.confidence ?: 0f,
                         headYaw = headPose?.yaw,
                         headPitch = headPose?.pitch,
+                        headRoll = headPose?.roll,
+                        leftEyeOpening = leftOpening?.apertureRatio,
+                        rightEyeOpening = rightOpening?.apertureRatio,
                         fps = currentFps,
                         latencyMs = (System.nanoTime() - frameStartNanos) / 1_000_000f,
                         stabilityPercent = DiagnosticState.updateStability(estimate?.x, estimate?.y),
@@ -198,6 +203,7 @@ class EyeTrackingService : LifecycleService() {
                         rightLower = DiagnosticPoint(points[374].x(), points[374].y()),
                         message = when {
                             estimate == null -> "Yüz bulundu; iki gözden de geçerli ölçüm alınamadı."
+                            (estimate.leftConfidence < 0.30f || estimate.rightConfidence < 0.30f) -> "Göz ölçüm kalitesi düşük. Göz kapağı kapanması veya gözlük yansıması ölçümü etkiliyor olabilir."
                             estimate.leftConfidence <= 0f && estimate.rightConfidence > 0f -> "Sol göz ölçümü alınamadı; sağ göz izleniyor."
                             estimate.rightConfidence <= 0f && estimate.leftConfidence > 0f -> "Sağ göz ölçümü alınamadı; sol göz izleniyor."
                             else -> "Yüz ve iki göz bulundu. Canlı landmark takibi açık."
