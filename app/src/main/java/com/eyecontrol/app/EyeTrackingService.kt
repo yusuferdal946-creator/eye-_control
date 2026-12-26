@@ -210,14 +210,21 @@ class EyeTrackingService : LifecycleService() {
                     val combinedConfidence = (estimate?.confidence ?: 0f) * poseConfidence
                     if (estimate != null && combinedConfidence >= 0.16f) {
                         EyeTrackingState.update(estimate, headPose, poseConfidence)
+                        overlay?.show()
                         overlay?.update(EyeTrackingState.screenPoint)
                     } else {
+                        // Hide the last cursor position instead of leaving a stale marker.
                         EyeTrackingState.faceDetected = false
+                        overlay?.hide()
                     }
                 }
             } else {
                 // Keep face detection separate from gaze-estimation validity.
-                if (!diagnosticMode) EyeTrackingState.faceDetected = false
+                if (!diagnosticMode) {
+                    EyeTrackingState.faceDetected = false
+                    // The face is gone: remove the cursor until tracking is valid again.
+                    overlay?.hide()
+                }
                 DiagnosticState.publish(
                     DiagnosticSnapshot(
                         updatedAtMs = System.currentTimeMillis(),
