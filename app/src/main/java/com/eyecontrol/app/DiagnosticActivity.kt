@@ -1,6 +1,7 @@
 package com.eyecontrol.app
 
 import android.Manifest
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -13,11 +14,15 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 
-/** Live camera diagnostics only. Calibration and cursor mapping are intentionally not used here. */
+/** Live camera diagnostics with user-triggered still-image sharing. */
 class DiagnosticActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var values: TextView
@@ -35,7 +40,6 @@ class DiagnosticActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
-        // Register the preview surface before starting the foreground camera service.
         EyeTrackingService.diagnosticPreviewSurfaceProvider = previewView.surfaceProvider
         DiagnosticState.reset()
         ensureCameraAndStart()
@@ -48,7 +52,7 @@ class DiagnosticActivity : AppCompatActivity() {
             setBackgroundColor(0xFF101820.toInt())
         }
         val title = TextView(this).apply {
-            text = "CANLI GÖZ TAKİP ANALİZİ"
+            text = "EYE LINK · CANLI KAMERA"
             textSize = 20f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
@@ -76,6 +80,16 @@ class DiagnosticActivity : AppCompatActivity() {
             typeface = android.graphics.Typeface.MONOSPACE
             setPadding(0, dp(12), 0, dp(12))
         }
+        val share = Button(this).apply {
+            text = "Anlık görüntüyü ChatGPT ile paylaş"
+            setOnClickListener { shareCurrentFrame() }
+        }
+        val shareInfo = TextView(this).apply {
+            text = "Görüntü telefonda kalır. Yalnızca bu düğmeye bastığında paylaşım menüsü açılır; ChatGPT'yi sen seçersin."
+            textSize = 12f
+            setTextColor(0xFFB8C4CE.toInt())
+            setPadding(0, 0, 0, dp(8))
+        }
         val restart = Button(this).apply {
             text = "Kamera analizini yeniden başlat"
             setOnClickListener { startDiagnosticService() }
@@ -97,10 +111,46 @@ class DiagnosticActivity : AppCompatActivity() {
         content.addView(status)
         content.addView(previewFrame, LinearLayout.LayoutParams(-1, dp(270)))
         content.addView(values)
+        content.addView(share)
+        content.addView(shareInfo)
         content.addView(restart)
         content.addView(stop)
         content.addView(close)
         setContentView(ScrollView(this).apply { addView(content) })
+    }
+
+    private fun shareCurrentFrame() {
+        val bitmap = previewView.bitmap
+        if (bitmap == null || bitmap.width <= 0 || bitmap.height <= 0) {
+            status.text = "Henüz kamera karesi alınamadı. Önizleme göründükten sonra tekrar dene."
+            Toast.makeText(this, "Kamera görüntüsü henüz hazır değil.", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        try {
+            val directory = File(cacheDir, "eye-link").apply { mkdirs() }
+            val imageFile = File(directory, "eye-link-${System.currentTimeMillis()}.jpg")
+            FileOutputStream(imageFile).use { output ->
+                check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 92, output)) {
+                    "JPEG görüntüsü oluşturulamadı."
+                }
+            }
+            val imageUri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                imageFile
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/jpeg"
+                putExtra(Intent.EXTRA_STREAM, imageUri)
+                clipData = ClipData.newUri(contentResolver, "EYE LINK kamera görüntüsü", imageUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            status.text = "Görüntü hazır. Paylaşım menüsünden ChatGPT'yi seçebilirsin."
+            startActivity(Intent.createChooser(sendIntent, "EYE LINK görüntüsünü paylaş"))
+        } catch (error: Exception) {
+            status.text = "Görüntü paylaşımı başarısız: ${error.localizedMessage ?: "bilinmeyen hata"}"
+        }
     }
 
     private fun ensureCameraAndStart() {

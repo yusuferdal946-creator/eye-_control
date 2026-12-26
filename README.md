@@ -109,3 +109,12 @@ This improves cursor stability but does not turn a single RGB camera into a phys
 - Adds unit tests for smoothing, confidence behavior, invalid samples and filter reset.
 
 The L2CS-Net implementation in Gaze Control was reviewed as a possible optional engine. Its repository contains a roughly 95 MB external ONNX weights data file in addition to the model graph. That large model asset is not bundled in this release because its separate model-weight licensing and provenance have not been independently verified. The current build remains based on the bundled MediaPipe Face Landmarker model and on-device processing.
+
+
+## 0.13.0 — EYE LINK görüntü paylaşımı
+
+- Tanılama ekranı artık canlı ön kamera önizlemesinden kullanıcı tarafından istenen tek kareyi yakalayabilir.
+- Yakalanan JPEG yalnızca uygulamanın özel cache alanına yazılır ve Android paylaşım menüsüyle kullanıcının seçtiği uygulamaya gönderilir.
+- ChatGPT otomatik seçilmez; kullanıcı paylaşım menüsünden ChatGPT'yi seçip görseli göndermeyi onaylar.
+- Kareler arka planda veya otomatik olarak sunucuya aktarılmaz. Bu sürüm sürekli video akışı ya da mevcut ChatGPT sohbetine otomatik bağlantı sağlamaz.
+- Paylaşım için FileProvider kullanılır; dosya yolu dışarıya açılmaz.

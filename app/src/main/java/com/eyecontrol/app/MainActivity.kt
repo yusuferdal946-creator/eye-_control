@@ -92,7 +92,7 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { toggleTracking() }
         }
         val diagnosticButton = Button(this).apply {
-            text = "Ham göz koordinatlarını analiz et"
+            text = "Canlı kamera ve görüntü paylaşımı"
             setOnClickListener { startActivity(Intent(this@MainActivity, DiagnosticActivity::class.java)) }
         }
         val stopButton = Button(this).apply {
